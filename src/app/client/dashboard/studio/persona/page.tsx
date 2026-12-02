@@ -91,6 +91,8 @@ export default function PersonaPage() {
         greeting: draftConfig.greeting,
         peekMessage: draftConfig.peekMessage,
         peekCta: draftConfig.peekCta,
+        peekDelayMs: draftConfig.peekDelayMs,
+        peekDurationMs: draftConfig.peekDurationMs,
       };
 
       const response = await fetch('/api/client/update-studio-config', {
@@ -208,6 +210,37 @@ export default function PersonaPage() {
           <p className="text-xs text-zinc-500 mt-1">
             Optional call-to-action label on the teaser. Blank uses &quot;Chat with us →&quot;.
           </p>
+        </div>
+
+        {/* Peek Teaser timing (seconds in the form, milliseconds stored) */}
+        <div className="grid grid-cols-2 gap-3">
+          {([
+            ['peekDelayMs', 'peek-delay', 'Teaser appears after (s)', '3', 'Blank: 3 seconds.'],
+            ['peekDurationMs', 'peek-duration', 'Teaser hides after (s)', '0', 'Blank or 0: it stays until closed.'],
+          ] as const).map(([key, id, label, placeholder, help]) => (
+            <div key={key}>
+              <label htmlFor={id} className="block text-sm font-medium text-zinc-300 mb-2 font-agrandir">
+                {label}
+              </label>
+              <input
+                id={id}
+                type="number"
+                min={0}
+                max={120}
+                step={1}
+                value={draftConfig[key] === null ? '' : draftConfig[key]! / 1000}
+                onChange={(e) => {
+                  const raw = e.target.value.trim();
+                  const seconds = raw === '' ? null : Math.min(120, Math.max(0, Math.round(Number(raw))));
+                  setDraftConfig((prev) => ({ ...prev, [key]: seconds === null || Number.isNaN(seconds) ? null : seconds * 1000 }));
+                  clearFeedback();
+                }}
+                placeholder={placeholder}
+                className="w-full px-3 py-2 rounded-lg bg-slate-900 text-white border border-white/10 focus:border-cyan-500 outline-none transition-colors text-sm"
+              />
+              <p className="text-xs text-zinc-500 mt-1">{help}</p>
+            </div>
+          ))}
         </div>
 
         {/* Persona Mode Selector */}

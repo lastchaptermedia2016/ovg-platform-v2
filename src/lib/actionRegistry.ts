@@ -281,6 +281,14 @@ export async function dispatchUpdateStudioConfig(
     nextConfig.peekCta = params.peekCta;
   }
 
+  // Teaser timing: a number is stored; null removes the key, so the widget's default applies.
+  for (const key of ['peekDelayMs', 'peekDurationMs'] as const) {
+    const value = params[key];
+    if (value === undefined) continue;
+    if (value === null) delete nextConfig[key];
+    else nextConfig[key] = value;
+  }
+
   // Merged by the integrations service, which has already deep-merged the new
   // integration config into the full integrations map. Persist it as-is under
   // the canonical `integrations` key so it shares the widget_config source of

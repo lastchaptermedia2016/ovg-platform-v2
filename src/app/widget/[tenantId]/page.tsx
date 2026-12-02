@@ -58,6 +58,11 @@ export default async function WidgetPage({
 
   const peekCta = canonicalConfig?.peekCta ?? undefined;
 
+  // Teaser timing (ms); undefined → the widget's defaults (appears after 3 s, stays).
+  const peekDelayMs = canonicalConfig?.peekDelayMs ?? undefined;
+
+  const peekDurationMs = canonicalConfig?.peekDurationMs ?? undefined;
+
   const features = canonicalConfig?.features ?? undefined;
 
   // Live verification logging
@@ -67,7 +72,7 @@ export default async function WidgetPage({
   return (
     <TenantProvider>
       <WidgetPresence tenantId={tenantId} widgetPosition={canonicalBranding?.widgetPosition} />
-      <ChatWidget tenantId={tenantId} branding={canonicalBranding} widgetPosition={canonicalBranding?.widgetPosition} suggestedActions={suggestedActions} greeting={greeting} peekMessage={peekMessage} peekCta={peekCta} features={features} />
+      <ChatWidget tenantId={tenantId} branding={canonicalBranding} widgetPosition={canonicalBranding?.widgetPosition} suggestedActions={suggestedActions} greeting={greeting} peekMessage={peekMessage} peekCta={peekCta} peekDelayMs={peekDelayMs} peekDurationMs={peekDurationMs} features={features} />
     </TenantProvider>
   );
 }

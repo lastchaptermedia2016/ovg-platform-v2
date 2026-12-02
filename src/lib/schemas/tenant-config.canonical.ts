@@ -276,6 +276,10 @@ export const CanonicalWidgetConfigSchema = z.object({
   peekMessage: z.string().optional(),
   // Call-to-action label on the peek popup; the widget defaults to "Chat with us →".
   peekCta: z.string().optional(),
+  // Teaser timing in ms: appears after peekDelayMs (default 3000), fades after peekDurationMs
+  // when > 0 (default: stays).
+  peekDelayMs: z.number().int().min(0).max(120000).nullable().optional(),
+  peekDurationMs: z.number().int().min(0).max(120000).nullable().optional(),
   // Legacy compatibility: aiPersona path (maps to ai_settings fields)
   aiPersona: CanonicalAIPersonaSchema.optional(),
   // Legacy compatibility: flat header/footer fields (deprecated, use nested)

@@ -170,3 +170,22 @@ describe('ClientLayerConfigSchema — opacity regression', () => {
     expect(result.success).toBe(true);
   });
 });
+
+describe('ClientWidgetStudioSchema — peek teaser timing (first contact 2026-12-02)', () => {
+  it('accepts when the teaser appears and how long it stays, in milliseconds', () => {
+    const result = safeParseClientWidgetStudio({ peekDelayMs: 20000, peekDurationMs: 8000 });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.peekDelayMs).toBe(20000);
+      expect(result.data.peekDurationMs).toBe(8000);
+    }
+    expect(safeParseClientWidgetStudio({ peekDelayMs: 0, peekDurationMs: 0 }).success).toBe(true);
+    expect(safeParseClientWidgetStudio({ peekDelayMs: null, peekDurationMs: null }).success).toBe(true);
+  });
+  it('rejects negative, over two minutes, or fractional values', () => {
+    for (const bad of [-1, 120001, 1.5]) {
+      expect(safeParseClientWidgetStudio({ peekDelayMs: bad }).success).toBe(false);
+      expect(safeParseClientWidgetStudio({ peekDurationMs: bad }).success).toBe(false);
+    }
+  });
+});

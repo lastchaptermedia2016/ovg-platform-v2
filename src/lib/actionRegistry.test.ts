@@ -133,3 +133,23 @@ describe('dispatchUpdateStudioConfig — peek teaser fields', () => {
 function updatePayloads(fake: ReturnType<typeof makeFakeSupabase>) {
   return fake.updatePayloads;
 }
+
+describe('dispatchUpdateStudioConfig — peek teaser timing (first contact 2026-12-02)', () => {
+  it('persists peekDelayMs/peekDurationMs without clobbering sibling keys; null clears them', async () => {
+    const existingConfig = { greeting: 'Existing greeting', peekMessage: 'Teaser', peekDelayMs: 3000 };
+    const fake = makeFakeSupabase(existingConfig);
+    await dispatchUpdateStudioConfig({ peekDelayMs: 20000, peekDurationMs: 8000 }, ctx, fake.client as unknown as AuthSupabaseClient);
+    const written = updatePayloads(fake)[0].widget_config as Record<string, unknown>;
+    expect(written.peekDelayMs).toBe(20000);
+    expect(written.peekDurationMs).toBe(8000);
+    expect(written.greeting).toBe('Existing greeting');
+    expect(written.peekMessage).toBe('Teaser');
+
+    const cleared = makeFakeSupabase({ ...existingConfig, peekDurationMs: 8000 });
+    await dispatchUpdateStudioConfig({ peekDelayMs: null, peekDurationMs: null }, ctx, cleared.client as unknown as AuthSupabaseClient);
+    const after = updatePayloads(cleared)[0].widget_config as Record<string, unknown>;
+    expect('peekDelayMs' in after).toBe(false);
+    expect('peekDurationMs' in after).toBe(false);
+    expect(after.peekMessage).toBe('Teaser');
+  });
+});
