@@ -92,3 +92,14 @@ html[data-ovg-chat-open] [data-ovg-presence] {
 .widget-mic:hover {
   color: color-mix(in srgb, var(--w-primary, #0097b2) 80%, black);
 }
+
+/* The teaser fades away when the tenant set how long it stays (peekDurationMs). */
+.widget-teaser--leaving {
+  opacity: 0 !important;
+  transition: opacity 0.35s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .widget-teaser--leaving {
+    transition: none;
+  }
+}

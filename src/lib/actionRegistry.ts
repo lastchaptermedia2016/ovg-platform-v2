@@ -270,6 +270,25 @@ export async function dispatchUpdateStudioConfig(
     nextConfig.greeting = params.greeting;
   }
 
+  // Teaser popup copy. Key-level replace (not deep-merge) so a saved empty
+  // string clears the stored value and the widget falls back to its defaults;
+  // sibling keys (branding, greeting, suggestedActions, features) are untouched.
+  if (params.peekMessage !== undefined) {
+    nextConfig.peekMessage = params.peekMessage;
+  }
+
+  if (params.peekCta !== undefined) {
+    nextConfig.peekCta = params.peekCta;
+  }
+
+  // Teaser timing: a number is stored; null removes the key, so the widget's default applies.
+  for (const key of ['peekDelayMs', 'peekDurationMs'] as const) {
+    const value = params[key];
+    if (value === undefined) continue;
+    if (value === null) delete nextConfig[key];
+    else nextConfig[key] = value;
+  }
+
   // Merged by the integrations service, which has already deep-merged the new
   // integration config into the full integrations map. Persist it as-is under
   // the canonical `integrations` key so it shares the widget_config source of

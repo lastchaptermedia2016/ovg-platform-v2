@@ -221,6 +221,10 @@ export const ClientWidgetStudioSchema = z.object({
   // falls back to its built-in defaults ("Chat with us →" for the CTA).
   peekMessage: z.string().max(140).optional(),
   peekCta: z.string().max(60).optional(),
+  // Teaser timing in ms: when it appears (widget default 3000) and how long it stays if ignored
+  // (0 or unset = stays). null clears the stored value back to the widget's default.
+  peekDelayMs: z.number().int().min(0).max(120000).nullable().optional(),
+  peekDurationMs: z.number().int().min(0).max(120000).nullable().optional(),
   features: z
     .object({
       aiInsightBadge: z.boolean().optional(),

@@ -34,6 +34,10 @@ export type StudioDraft = {
   peekMessage: string;
   /** Teaser popup CTA label; '' → widget built-in "Chat with us →". */
   peekCta: string;
+  /** When the teaser appears, ms; null → widget default (3000). */
+  peekDelayMs: number | null;
+  /** How long the teaser stays if ignored, ms; null or 0 → it stays. */
+  peekDurationMs: number | null;
   features?: {
     aiInsightBadge?: boolean;
     aiDesignMirror?: boolean;
@@ -70,6 +74,8 @@ const defaultDraft: StudioDraft = {
   greeting: '',
   peekMessage: '',
   peekCta: '',
+  peekDelayMs: null,
+  peekDurationMs: null,
   features: {},
   suggestedActions: [],
 };
@@ -291,6 +297,8 @@ function canonicalConfigToDraft(
     greeting: (config.greeting as string | undefined) ?? '',
     peekMessage: (config.peekMessage as string | undefined) ?? '',
     peekCta: (config.peekCta as string | undefined) ?? '',
+    peekDelayMs: typeof config.peekDelayMs === 'number' ? config.peekDelayMs : null,
+    peekDurationMs: typeof config.peekDurationMs === 'number' ? config.peekDurationMs : null,
     features: {
       ...defaultDraft.features,
       ...(config?.features ?? {}),
@@ -403,6 +411,8 @@ export function StudioDraftProvider({ children }: { children: ReactNode }) {
           greeting: remote.greeting,
           peekMessage: remote.peekMessage,
           peekCta: remote.peekCta,
+          peekDelayMs: remote.peekDelayMs,
+          peekDurationMs: remote.peekDurationMs,
           features: remote.features,
           suggestedActions: remote.suggestedActions,
         };

@@ -99,6 +99,15 @@ interface ChatWidgetProps {
    */
   peekCta?: string;
   /**
+   * When the peek teaser appears, in ms (widget_config.peekDelayMs). Default 3000.
+   */
+  peekDelayMs?: number;
+  /**
+   * How long the teaser stays if ignored, in ms (widget_config.peekDurationMs);
+   * 0 or unset = it stays until dismissed.
+   */
+  peekDurationMs?: number;
+  /**
    * Studio preview mode. Renders the chat window as a contained, always-open
    * surface (no consent gate, no floating bubble), suppresses realtime
    * presence/voice channels, and seeds a static sample conversation so the
@@ -138,6 +147,8 @@ const ChatWidget = ({
   greeting,
   peekMessage,
   peekCta,
+  peekDelayMs,
+  peekDurationMs,
   features,
 }: ChatWidgetProps) => {
   const effectiveVoiceFeaturesEnabled = features?.voiceFeaturesEnabled ?? voiceFeaturesEnabled;
@@ -981,15 +992,25 @@ const ChatWidget = ({
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isTyping]);
 
-  // Peek teaser timer
+  // Peek teaser timer: appears after the tenant's delay (default 3 s).
   useEffect(() => {
     const timer = setTimeout(() => {
       if (!isOpen && !showConsent) {
         setShowPeek(true);
       }
-    }, 3000);
+    }, peekDelayMs ?? 3000);
     return () => clearTimeout(timer);
-  }, [isOpen, showConsent]);
+  }, [isOpen, showConsent, peekDelayMs]);
+
+  // Ignored, it fades after the tenant's duration (0 or unset: it stays until dismissed).
+  const [peekLeaving, setPeekLeaving] = useState(false);
+  useEffect(() => {
+    if (!showPeek || !(peekDurationMs && peekDurationMs > 0)) return;
+    const fade = setTimeout(() => setPeekLeaving(true), peekDurationMs);
+    const gone = setTimeout(() => { setShowPeek(false); setPeekLeaving(false); }, peekDurationMs + 400);
+    // Cut off mid-fade (closed, opened, unmounted): the next teaser starts visible.
+    return () => { clearTimeout(fade); clearTimeout(gone); setPeekLeaving(false); };
+  }, [showPeek, peekDurationMs]);
 
   // Embed sizing: tell the host loader how much space the widget needs so the
   // transparent iframe never blocks more of the host page than necessary.
@@ -1265,7 +1286,7 @@ const ChatWidget = ({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10, scale: 0.95 }}
             transition={{ type: "spring", stiffness: 300, damping: 24 }}
-            className="fixed bottom-24 left-4 right-4 sm:left-auto sm:right-6 z-[9998] max-w-[calc(100vw-2rem)] sm:max-w-[280px] widget-teaser rounded-2xl border bg-gradient-to-br from-gray-900/90 to-gray-800/90 backdrop-blur-xl p-5 shadow-2xl"
+            className={`fixed bottom-24 left-4 right-4 sm:left-auto sm:right-6 z-[9998] max-w-[calc(100vw-2rem)] sm:max-w-[280px] widget-teaser rounded-2xl border bg-gradient-to-br from-gray-900/90 to-gray-800/90 backdrop-blur-xl p-5 shadow-2xl${peekLeaving ? " widget-teaser--leaving" : ""}`}
           >
             <button
               onClick={() => setShowPeek(false)}
