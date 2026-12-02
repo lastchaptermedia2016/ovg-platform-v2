@@ -201,6 +201,8 @@ export default function ResellerBrandingPage() {
           features: features || {},
           suggestedActions: (widgetConfig.suggestedActions as Record<string, unknown>[] | undefined) ?? [],
           greeting: (widgetConfig.greeting as string) || '',
+          peekMessage: (widgetConfig.peekMessage as string) || '',
+          peekCta: (widgetConfig.peekCta as string) || '',
           ai_settings: widgetConfig.ai_settings as Record<string, unknown> | undefined,
           aiPersona: widgetConfig.aiPersona as Record<string, unknown> | undefined,
           websiteUrl: (tenant.website_url as string | undefined) ?? null,

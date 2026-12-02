@@ -145,6 +145,8 @@ export default function ClientBrandingPage() {
           } | undefined,
           suggestedActions: suggestedActionsRaw as SuggestedAction[],
           greeting: greetingRaw,
+          peekMessage: (widgetConfig?.peekMessage as string | undefined) ?? '',
+          peekCta: (widgetConfig?.peekCta as string | undefined) ?? '',
         };
       })()
     : {};

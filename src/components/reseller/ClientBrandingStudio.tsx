@@ -44,6 +44,10 @@ interface InitialConfig {
   suggestedActions?: SuggestedAction[];
   /** Pre-configured greeting text loaded from widget_config. */
   greeting?: string;
+  /** Teaser popup copy on the minimized widget (widget_config.peekMessage). */
+  peekMessage?: string;
+  /** Teaser popup CTA label (widget_config.peekCta). */
+  peekCta?: string;
   /** Client website URL (tenants.website_url) used by AI Design Mirror scraping. */
   websiteUrl?: string | null;
 }
@@ -134,6 +138,8 @@ export const TTS_VOICE_OPTIONS: ReadonlyArray<{ value: string; label: string }> 
 function emitBrandingUpdated(clientId: string, widgetConfig: {
   branding?: Partial<CanonicalBranding>;
   greeting?: string;
+  peekMessage?: string;
+  peekCta?: string;
   suggestedActions?: SuggestedAction[];
 }): void {
   if (typeof window === 'undefined' || !('BroadcastChannel' in window)) return;
@@ -312,6 +318,8 @@ export function ClientBrandingStudio({
 
   // Voice-Visual Harmony State
   const [generatedGreeting, setGeneratedGreeting] = useState<string>(initialConfig?.greeting || '');
+  const [peekMessage, setPeekMessage] = useState<string>(initialConfig?.peekMessage || '');
+  const [peekCta, setPeekCta] = useState<string>(initialConfig?.peekCta || '');
   const [greetingExplanation, setGreetingExplanation] = useState<string>('');
   const [showGreetingPreview, setShowGreetingPreview] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -868,6 +876,8 @@ export function ClientBrandingStudio({
       },
       suggestedActions,
       greeting: generatedGreeting || '',
+      peekMessage: peekMessage || '',
+      peekCta: peekCta || '',
     };
 
     const consolidatedPayload = {
@@ -926,7 +936,7 @@ export function ClientBrandingStudio({
       setSaveMessage(`Error: ${errorMessage}`);
       return false;
     }
-  }, [config, clientId, suggestedActions, generatedGreeting, canonicalBranding]);
+  }, [config, clientId, suggestedActions, generatedGreeting, peekMessage, peekCta, canonicalBranding]);
 
   // Handle save — uses atomic commit pipeline with version_stamp optimistic locking
   const handleSave = useCallback(async () => {
@@ -949,6 +959,8 @@ export function ClientBrandingStudio({
           widgetPosition: (config.widgetPosition || 'bottom-right') as CanonicalBranding['widgetPosition'],
         },
         greeting: generatedGreeting || '',
+        peekMessage: peekMessage || '',
+        peekCta: peekCta || '',
         suggestedActions,
       });
     } catch (err: unknown) {
@@ -959,7 +971,7 @@ export function ClientBrandingStudio({
     } finally {
       setIsSaving(false);
     }
-  }, [handleCommit, clientId, config, generatedGreeting, suggestedActions, tts]);
+  }, [handleCommit, clientId, config, generatedGreeting, peekMessage, peekCta, suggestedActions, tts]);
 
   const dispatchStudioAction = useCallback(async (action: StudioAction): Promise<void> => {
     switch (action.type) {
@@ -1286,6 +1298,8 @@ export function ClientBrandingStudio({
         widgetBodyBackground: (branding.widgetBodyBackground as string) || prev.widgetBodyBackground,
       }));
       setGeneratedGreeting((widgetConfig.greeting as string) || '');
+      setPeekMessage((widgetConfig.peekMessage as string) || '');
+      setPeekCta((widgetConfig.peekCta as string) || '');
       setSuggestedActions((widgetConfig.suggestedActions as SuggestedAction[]) || []);
 
       // NOTE: DO NOT call tts() here for AI response text.
@@ -1402,6 +1416,16 @@ export function ClientBrandingStudio({
               setGeneratedGreeting(greeting);
             }
 
+            const peekMessageRemote = widgetConfig.peekMessage as string | undefined;
+            if (peekMessageRemote) {
+              setPeekMessage(peekMessageRemote);
+            }
+
+            const peekCtaRemote = widgetConfig.peekCta as string | undefined;
+            if (peekCtaRemote) {
+              setPeekCta(peekCtaRemote);
+            }
+
             const sa = widgetConfig.suggestedActions as SuggestedAction[] | undefined;
             if (sa && sa.length > 0) {
               setSuggestedActions(sa);
@@ -1493,6 +1517,16 @@ export function ClientBrandingStudio({
           setGeneratedGreeting(greeting);
         }
 
+        const peekMessageRemote = widgetConfig.peekMessage as string | undefined;
+        if (peekMessageRemote) {
+          setPeekMessage(peekMessageRemote);
+        }
+
+        const peekCtaRemote = widgetConfig.peekCta as string | undefined;
+        if (peekCtaRemote) {
+          setPeekCta(peekCtaRemote);
+        }
+
         const sa = widgetConfig.suggestedActions as SuggestedAction[] | undefined;
         if (sa && sa.length > 0) {
           setSuggestedActions(sa);
@@ -1568,6 +1602,16 @@ export function ClientBrandingStudio({
         const greeting = widgetConfig.greeting as string | undefined;
         if (greeting) {
           setGeneratedGreeting(greeting);
+        }
+
+        const peekMessageRemote = widgetConfig.peekMessage as string | undefined;
+        if (peekMessageRemote) {
+          setPeekMessage(peekMessageRemote);
+        }
+
+        const peekCtaRemote = widgetConfig.peekCta as string | undefined;
+        if (peekCtaRemote) {
+          setPeekCta(peekCtaRemote);
         }
 
         const sa = widgetConfig.suggestedActions as SuggestedAction[] | undefined;
@@ -1832,6 +1876,8 @@ export function ClientBrandingStudio({
           widgetPosition: (config.widgetPosition || 'bottom-right') as CanonicalBranding['widgetPosition'],
         },
         greeting: generatedGreeting || '',
+        peekMessage: peekMessage || '',
+        peekCta: peekCta || '',
         suggestedActions,
       });
     } catch (err: unknown) {
@@ -1842,7 +1888,7 @@ export function ClientBrandingStudio({
     } finally {
       setIsSaving(false);
     }
-  }, [handleCommit, clientId, config, generatedGreeting, suggestedActions, tts]);
+  }, [handleCommit, clientId, config, generatedGreeting, peekMessage, peekCta, suggestedActions, tts]);
 
   // Gated Tenant Switch Announcement
   useEffect(() => {
@@ -2486,6 +2532,53 @@ export function ClientBrandingStudio({
           </div>
         </div>
 
+        {/* Teaser Popup — minimized widget peek copy */}
+        <div className="backdrop-blur-xl bg-white/5 border border-white/10 rounded-xl p-6">
+          <h2 className="text-lg font-bold text-white mb-6 flex items-center gap-2">
+            <span className="text-[#FFD700]">◆</span>
+            Teaser Popup
+          </h2>
+          <div className="space-y-4">
+            <div className="p-3 bg-black/20 rounded-lg">
+              <label htmlFor="reseller-peek-message" className="text-sm text-white font-medium block mb-1">
+                Peek Teaser Message
+              </label>
+              <p className="text-xs text-white/50 mb-3">
+                Teaser copy shown on the minimized widget bubble. Blank uses the default.
+              </p>
+              <textarea
+                id="reseller-peek-message"
+                value={peekMessage}
+                onChange={(e) => setPeekMessage(e.target.value.slice(0, 140))}
+                rows={2}
+                maxLength={140}
+                placeholder="Have a question? We're here to help."
+                className="w-full bg-black/30 border border-white/20 rounded px-3 py-2 text-sm text-white focus:border-[#0097b2] outline-none resize-none"
+              />
+              <span className={`text-xs font-mono mt-1 inline-block ${peekMessage.length >= 140 ? 'text-[#FFD700]' : 'text-white/40'}`}>
+                {peekMessage.length}/140
+              </span>
+            </div>
+            <div className="p-3 bg-black/20 rounded-lg">
+              <label htmlFor="reseller-peek-cta" className="text-sm text-white font-medium block mb-1">
+                Peek Teaser CTA
+              </label>
+              <p className="text-xs text-white/50 mb-3">
+                Optional call-to-action label on the teaser. Blank uses &quot;Chat with us →&quot;.
+              </p>
+              <input
+                id="reseller-peek-cta"
+                type="text"
+                value={peekCta}
+                onChange={(e) => setPeekCta(e.target.value.slice(0, 60))}
+                maxLength={60}
+                placeholder="Chat with us →"
+                className="w-full bg-black/30 border border-white/20 rounded px-3 py-2 text-sm text-white focus:border-[#0097b2] outline-none"
+              />
+            </div>
+          </div>
+        </div>
+
         {/* Quick Action Pills — Reseller override path */}
         <div className="backdrop-blur-xl bg-white/5 border border-white/10 rounded-xl p-6 space-y-4">
           <div className="flex items-center justify-between gap-3">
@@ -2666,6 +2759,8 @@ export function ClientBrandingStudio({
               systemPrompt: '',
             }}
             greeting={generatedGreeting}
+            peekMessage={peekMessage}
+            peekCta={peekCta}
             suggestedActions={suggestedActions}
             voiceFeaturesEnabled={config.voiceFeaturesEnabled}
             features={{
