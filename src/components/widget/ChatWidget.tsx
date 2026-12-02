@@ -1008,7 +1008,8 @@ const ChatWidget = ({
     if (!showPeek || !(peekDurationMs && peekDurationMs > 0)) return;
     const fade = setTimeout(() => setPeekLeaving(true), peekDurationMs);
     const gone = setTimeout(() => { setShowPeek(false); setPeekLeaving(false); }, peekDurationMs + 400);
-    return () => { clearTimeout(fade); clearTimeout(gone); };
+    // Cut off mid-fade (closed, opened, unmounted): the next teaser starts visible.
+    return () => { clearTimeout(fade); clearTimeout(gone); setPeekLeaving(false); };
   }, [showPeek, peekDurationMs]);
 
   // Embed sizing: tell the host loader how much space the widget needs so the

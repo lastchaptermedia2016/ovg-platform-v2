@@ -25,6 +25,10 @@ describe('teaser timing', () => {
     expect(page).toMatch(/peekDelayMs=\{peekDelayMs\}/);
     expect(page).toMatch(/peekDurationMs=\{peekDurationMs\}/);
   });
+  it('a teaser cut off mid-fade never leaves the next one invisible (it would block the page unseen)', () => {
+    const effect = widget.slice(widget.indexOf('const [peekLeaving, setPeekLeaving]'), widget.indexOf('}, [showPeek, peekDurationMs]);'));
+    expect(effect).toMatch(/return \(\) => \{[^}]*setPeekLeaving\(false\)/);
+  });
   it('the fade is skipped with reduced motion', () => {
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[^@]*\.widget-teaser--leaving/);
   });
