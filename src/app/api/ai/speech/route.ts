@@ -1,6 +1,7 @@
 import Groq from "groq-sdk";
 import { resolveVoiceConfig } from '@/lib/ai/voice-config-resolver';
 import { getTtsCache, getTtsCacheKey, setTtsCache } from '@/lib/ai/tts-cache';
+import { repairWavHeader } from '@/lib/ai/wav-header';
 
 export const dynamic = "force-dynamic"; // Prevents build-time API key errors
 
@@ -112,10 +113,13 @@ async function generateSpeech(input: SpeechInput): Promise<Response> {
   const cacheKey = getTtsCacheKey(text, voice, provider, activeResellerSlug);
   const cached = getTtsCache(cacheKey);
   if (cached) {
-    return new Response(cached as unknown as BodyInit, {
+    // Repair defensively: buffers cached before the streaming-WAV fix carry
+    // 0xFFFFFFFF RIFF sizes. repairWavHeader is a no-op on valid headers.
+    const repaired = repairWavHeader(cached);
+    return new Response(repaired as unknown as BodyInit, {
       headers: {
         "Content-Type": "audio/wav",
-        "Content-Length": cached.length.toString(),
+        "Content-Length": repaired.length.toString(),
         "Cache-Control": "public, max-age=3600",
         "X-TTS-Cache": "HIT",
       },
@@ -134,7 +138,7 @@ async function generateSpeech(input: SpeechInput): Promise<Response> {
       input: text,
     });
 
-    const buffer = Buffer.from(await wav.arrayBuffer());
+    const buffer = repairWavHeader(Buffer.from(await wav.arrayBuffer()));
     setTtsCache(cacheKey, buffer);
 
     return new Response(buffer as unknown as BodyInit, {
