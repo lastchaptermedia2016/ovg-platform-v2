@@ -11,3 +11,12 @@ describe('buildSystemPrompt: the shop\'s name as it may be heard', () => {
     expect(buildSystemPrompt({ name: 'Levers & Locks' }, {}, {}, 'client', [])).not.toContain('speech recognition can mishear');
   });
 });
+
+describe('buildSystemPrompt: prices only from the knowledge base', () => {
+  it('a price not in the knowledge base is never invented: the team confirms it on quotation', () => {
+    const prompt = buildSystemPrompt({ name: 'Levers & Locks' }, {}, {}, 'public', []);
+    expect(prompt).toContain('ONLY when the price is explicitly stated in your knowledge base');
+    expect(prompt).toContain('never invent or estimate a number');
+    expect(prompt).not.toContain('Quote pricing in both USD ($) and ZAR (R) when relevant.');
+  });
+});
