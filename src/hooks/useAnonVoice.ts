@@ -37,6 +37,7 @@ import {
   type SpeechRecognitionResultEvent,
 } from '@/types/voice-parser';
 import { PUBLIC_MIN_RECORDING_MS } from './use-voice-constants';
+import { createPttPress } from './ptt-press';
 
 // ──────────────────────────── Types ─────────────────────────────────────
 
@@ -107,6 +108,8 @@ export function useAnonVoice(options: UseAnonVoiceOptions): UseAnonVoiceReturn {
   // ── Recording refs ────────────────────────────────────────────────
   const streamRef = useRef<MediaStream | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  // The press that asked for the mic: released before the mic opens, it records nothing.
+  const pttPressRef = useRef(createPttPress());
   const chunksRef = useRef<Blob[]>([]);
   const maxDurationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -286,6 +289,7 @@ export function useAnonVoice(options: UseAnonVoiceOptions): UseAnonVoiceReturn {
     setError(null);
     chunksRef.current = [];
 
+    const press = pttPressRef.current.press();
     const startCapture = async () => {
       let stream: MediaStream;
       try {
@@ -294,6 +298,12 @@ export function useAnonVoice(options: UseAnonVoiceOptions): UseAnonVoiceReturn {
         const errorMsg = 'Microphone access denied';
         setError(errorMsg);
         onErrorRef.current?.(errorMsg);
+        return;
+      }
+      // Released while the browser was opening the mic (its permission prompt on first use): nothing to record.
+      if (!pttPressRef.current.isHeld(press)) {
+        stream.getTracks().forEach(track => track.stop());
+        console.log('[ANON-VOICE] ⏹️ released before the mic opened — not recording');
         return;
       }
 
@@ -452,6 +462,8 @@ export function useAnonVoice(options: UseAnonVoiceOptions): UseAnonVoiceReturn {
 
   // ── PTT: stopListeningAndProcess (mouseup / touchend) ─────────────
   const stopListeningAndProcess = useCallback(() => {
+    // The release ends the press first: a mic still opening then records nothing.
+    pttPressRef.current.release();
     console.log(`[ANON-VOICE] 🎙️ stopListeningAndProcess invoked — isRecordingRef=${isRecordingRef.current}`);
     if (!isRecordingRef.current) {
       console.warn('[ANON-VOICE] 🚫 stopListeningAndProcess — isRecordingRef=false, early return');
@@ -484,6 +496,7 @@ export function useAnonVoice(options: UseAnonVoiceOptions): UseAnonVoiceReturn {
 
   // ── PTT: abortRecording (mouseleave / touchcancel) ────────────────
   const abortRecording = useCallback(() => {
+    pttPressRef.current.release();
     if (!isRecordingRef.current) return;
     stoppedByUserRef.current = false;
     teardownRecording();
