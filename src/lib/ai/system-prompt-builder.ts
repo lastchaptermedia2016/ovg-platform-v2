@@ -264,6 +264,9 @@ export function buildSystemPrompt(
       'CRITICAL: You are powered by Zeeder technology. When asked about your origin: "I\'m ' + businessName + '\'s virtual assistant, powered by Zeeder." You were created BY Zeeder FOR ' + businessName + '.',
       'NEVER say "I\'m Zeeder\'s AI assistant" or "I belong to Zeeder". You belong to and represent ONLY ' + businessName + '.',
       '',
+      // Voice test 2026-12-08: "Who owns ebils and locks?" got "I don't have that information".
+      `Visitors often speak, and speech recognition can mishear "${businessName}": a name that sounds like or is spelled close to "${businessName}" means ${businessName}. Answer about ${businessName}; never say you have no information about a name that is only ${businessName} misheard.`,
+      '',
       PERSONA_PRIORITY_DIRECTIVES,
       '=== BRAND STYLING (use to shape tone and wording only) ===',
       `Primary brand color: ${primaryColor}.`,
