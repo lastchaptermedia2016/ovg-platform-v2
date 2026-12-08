@@ -4,6 +4,8 @@ export interface VoiceConfig {
   apiKey: string;
   voiceId: string;
   provider: string;
+  /** The tenant's own name (tenants.name), for speech recognition to expect it; '' when unknown. */
+  tenantName: string;
 }
 
 const DEFAULT_VOICE = 'hannah';
@@ -16,6 +18,7 @@ export async function resolveVoiceConfig(input: {
   let apiKey = '';
   let voiceId = DEFAULT_VOICE;
   let provider = DEFAULT_PROVIDER;
+  let tenantName = '';
 
   if (input.resellerSlug) {
     const { data: reseller } = await supabaseAdmin
@@ -29,11 +32,12 @@ export async function resolveVoiceConfig(input: {
     if (resolvedTenantId) {
       const { data: tenant } = await supabaseAdmin
         .from('tenants')
-        .select('widget_config')
+        .select('widget_config, name')
         .eq('id', resolvedTenantId)
         .maybeSingle();
 
       const widgetConfig = (tenant?.widget_config || {}) as Record<string, unknown>;
+      tenantName = typeof tenant?.name === 'string' ? tenant.name : '';
       const aiPersona = widgetConfig.aiPersona as Record<string, unknown> | undefined;
       const aiSettings = widgetConfig.ai_settings as Record<string, unknown> | undefined;
 
@@ -51,11 +55,12 @@ export async function resolveVoiceConfig(input: {
   } else if (input.tenantId) {
     const { data: tenant } = await supabaseAdmin
       .from('tenants')
-      .select('widget_config')
+      .select('widget_config, name')
       .eq('id', input.tenantId)
       .maybeSingle();
 
     const widgetConfig = (tenant?.widget_config || {}) as Record<string, unknown>;
+    tenantName = typeof tenant?.name === 'string' ? tenant.name : '';
     const aiPersona = widgetConfig.aiPersona as Record<string, unknown> | undefined;
     const aiSettings = widgetConfig.ai_settings as Record<string, unknown> | undefined;
 
@@ -77,5 +82,5 @@ export async function resolveVoiceConfig(input: {
     console.error('[VoiceConfig] GROQ_API_KEY is not configured');
   }
 
-  return { apiKey, voiceId, provider };
+  return { apiKey, voiceId, provider, tenantName };
 }

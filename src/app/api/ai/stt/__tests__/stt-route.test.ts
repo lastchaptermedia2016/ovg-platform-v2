@@ -36,6 +36,7 @@ vi.mock('@/lib/ai/voice-config-resolver', () => ({
     apiKey: 'test-groq-key',
     voiceId: 'hannah',
     provider: 'groq',
+    tenantName: '',
   }),
 }));
 
@@ -60,6 +61,7 @@ beforeEach(() => {
     apiKey: 'test-groq-key',
     voiceId: 'hannah',
     provider: 'groq',
+    tenantName: '',
   });
 });
 
@@ -84,6 +86,20 @@ describe('POST /api/ai/stt — Whisper vocabulary priming', () => {
     // Anti-hallucination decoding params: greedy (temperature 0.0) + English-pinned.
     expect(lastGroqArgs.temperature).toBe(0);
     expect(lastGroqArgs.language).toBe('en');
+  });
+
+  it('puts the tenant\'s own name first, as spelled and as said, so "Levers & Locks" is heard (voice test 2026-12-08: "ebils and locks")', async () => {
+    mockResolveVoiceConfig.mockResolvedValue({ apiKey: 'test-groq-key', voiceId: 'hannah', provider: 'groq', tenantName: 'Levers & Locks' });
+    const res = await POST(formRequest(okBlob()));
+    expect(res.status).toBe(200);
+    expect(lastGroqPrompt?.startsWith('Levers & Locks, Levers and Locks, ')).toBe(true);
+    expect(lastGroqPrompt).toContain('Zeeder');
+  });
+
+  it('without a tenant name, the platform vocabulary as before', async () => {
+    mockResolveVoiceConfig.mockResolvedValue({ apiKey: 'test-groq-key', voiceId: 'hannah', provider: 'groq', tenantName: '' });
+    await POST(formRequest(okBlob()));
+    expect(lastGroqPrompt?.startsWith('Zeeder, ')).toBe(true);
   });
 
   it('preserves the reseller client-creation vocabulary on the shared endpoint', async () => {
