@@ -699,6 +699,63 @@ begin
   perform pg_temp.reset_policies('conversation_read_state');
 end $$;
 
+-- ── 5b. Table privileges ─────────────────────────────────────────────────
+-- RLS decides which rows a signed-in user reaches, but Postgres first checks
+-- that the role may use the table at all. Hosted Supabase projects usually
+-- grant that through default privileges; a fresh local or CI stack may not.
+-- Grant exactly what the policies above are written for, so the same rules
+-- hold everywhere. Nothing is granted to anon: signed-out visitors reach data
+-- only through the public widget functions.
+
+create or replace function pg_temp.grant_table(p_table text, p_privileges text)
+returns void
+language plpgsql
+as $$
+declare
+  v_seq text;
+begin
+  if to_regclass('public.' || p_table) is null then
+    return;
+  end if;
+
+  execute format('grant %s on table public.%I to authenticated', p_privileges, p_table);
+  execute format('grant all on table public.%I to service_role', p_table);
+
+  -- Sequences behind serial or identity columns, so inserts can take an id.
+  if p_privileges ilike '%insert%' then
+    for v_seq in
+      select format('%I.%I', sn.nspname, s.relname)
+        from pg_depend d
+        join pg_class s on s.oid = d.objid and s.relkind = 'S'
+        join pg_namespace sn on sn.oid = s.relnamespace
+       where d.refobjid = ('public.' || quote_ident(p_table))::regclass
+         and d.deptype in ('a', 'i')
+    loop
+      execute format('grant usage, select on sequence %s to authenticated, service_role', v_seq);
+    end loop;
+  end if;
+end;
+$$;
+
+do $$
+begin
+  perform pg_temp.grant_table('tenants', 'select, insert, update, delete');
+  perform pg_temp.grant_table('user_resellers', 'select');
+  perform pg_temp.grant_table('resellers', 'select');
+  perform pg_temp.grant_table('chat_messages', 'select, insert, update, delete');
+  perform pg_temp.grant_table('tenant_logs', 'select');
+  perform pg_temp.grant_table('action_logs', 'select, insert');
+  perform pg_temp.grant_table('client_memories', 'select, insert, update, delete');
+  perform pg_temp.grant_table('tenant_knowledge', 'select, insert, update, delete');
+  perform pg_temp.grant_table('tenant_voice_sessions', 'select');
+  perform pg_temp.grant_table('vehicles', 'select, insert, update, delete');
+  perform pg_temp.grant_table('conversation_mute_state', 'select, insert, update, delete');
+  perform pg_temp.grant_table('intent_alerts', 'select, insert, update, delete');
+  perform pg_temp.grant_table('system_signals', 'select');
+  perform pg_temp.grant_table('booking_slots', 'select, insert, update, delete');
+  perform pg_temp.grant_table('booking_appointments', 'select, insert, update, delete');
+end $$;
+
 -- ── 6. Linking new users ───────────────────────────────────────────────────
 
 -- Links a user to the billing account of every tenant whose email is theirs.
