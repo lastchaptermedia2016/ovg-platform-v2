@@ -217,11 +217,16 @@ begin
 exception when insufficient_privilege then null;
 end $$;
 
+-- The server-only access check must not be callable from the browser. This is
+-- read from the privilege catalog, not by calling the function: on Supabase's
+-- Postgres 17 image, catching the "permission denied for function" error in a
+-- PL/pgSQL exception block kills the database server (signal 11).
 do $$
 begin
-  perform public.user_can_access_tenant('c0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000002');
-  raise exception 'FAIL: the server-only access check is callable from the browser';
-exception when insufficient_privilege then null;
+  if has_function_privilege('authenticated', 'public.user_can_access_tenant(uuid, uuid)', 'execute')
+     or has_function_privilege('anon', 'public.user_can_access_tenant(uuid, uuid)', 'execute') then
+    raise exception 'FAIL: the server-only access check is callable from the browser';
+  end if;
 end $$;
 
 reset role;
