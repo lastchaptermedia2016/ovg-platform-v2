@@ -40,6 +40,19 @@ vi.mock('@/lib/ai/voice-config-resolver', () => ({
   }),
 }));
 
+// ── Access gate dependencies: an anonymous visitor of an active tenant ──
+vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: {} }));
+vi.mock('@/lib/auth/server', () => ({
+  getAuthenticatedUser: vi.fn().mockResolvedValue({ user: null, userId: null, email: null, error: null }),
+}));
+vi.mock('@/core/tenant/db', () => ({
+  getTenantBySlug: vi.fn().mockResolvedValue({ id: 'tenant-1-internal', tenant_id: 'tenant-1', is_active: true }),
+}));
+vi.mock('@/lib/rate-limit/tenant-rate-limit', () => ({
+  isAnonRateLimited: vi.fn().mockResolvedValue({ limited: false }),
+  isUserRateLimited: vi.fn().mockResolvedValue({ limited: false }),
+}));
+
 const mockResolveVoiceConfig = vi.mocked(resolveVoiceConfig);
 
 function formRequest(file: Blob | null): NextRequest {

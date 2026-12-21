@@ -29,11 +29,21 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 
 export const RATE_LIMIT_MAX_PER_IP = 15;
 export const RATE_LIMIT_MAX_PER_TENANT = 200;
+/** Per signed-in user, per scope, per window (see isUserRateLimited). */
+export const RATE_LIMIT_MAX_PER_USER = 60;
 export const RATE_LIMIT_WINDOW_SECONDS = 60;
+
+/**
+ * Optional bucket namespace. A route that passes a scope gets its own budget,
+ * so one voice turn (speech-to-text + chat + text-to-speech) does not spend
+ * three hits of a single shared per-IP allowance. Omitting the scope keeps the
+ * original, unscoped keys used by the widget chat routes.
+ */
+export type RateLimitScope = 'tts' | 'stt' | 'chat-voice' | 'chat-send-anon';
 
 export interface RateLimitResult {
   limited: boolean;
-  reason?: 'per_ip' | 'per_tenant';
+  reason?: 'per_ip' | 'per_tenant' | 'per_user';
   hits?: number;
 }
 
@@ -48,18 +58,43 @@ async function checkKey(key: string, max: number): Promise<{ exceeded: boolean; 
   return { exceeded: row?.exceeded ?? false, hits: row?.hits ?? 0 };
 }
 
+function scopePrefix(scope?: RateLimitScope): string {
+  return scope ? `s:${scope}|` : '';
+}
+
 /**
  * Returns whether the anon request should be blocked. Checks the composite
  * (per-IP) key first, then the global tenant key. Either exceeding => blocked.
  */
-export async function isAnonRateLimited(tenantId: string, ip: string): Promise<RateLimitResult> {
-  const composite = await checkKey(`t:${tenantId}|ip:${ip}`, RATE_LIMIT_MAX_PER_IP);
+export async function isAnonRateLimited(
+  tenantId: string,
+  ip: string,
+  scope?: RateLimitScope,
+): Promise<RateLimitResult> {
+  const prefix = scopePrefix(scope);
+  const composite = await checkKey(`${prefix}t:${tenantId}|ip:${ip}`, RATE_LIMIT_MAX_PER_IP);
   if (composite.exceeded) {
     return { limited: true, reason: 'per_ip', hits: composite.hits };
   }
-  const tenant = await checkKey(`t:${tenantId}`, RATE_LIMIT_MAX_PER_TENANT);
+  const tenant = await checkKey(`${prefix}t:${tenantId}`, RATE_LIMIT_MAX_PER_TENANT);
   if (tenant.exceeded) {
     return { limited: true, reason: 'per_tenant', hits: tenant.hits };
+  }
+  return { limited: false };
+}
+
+/**
+ * Per-user limit for signed-in callers of the shared AI routes (reseller and
+ * client consoles). Same Supabase counter and fail-open behaviour as the anon
+ * limiter; the key is the Supabase auth user id, never a client-supplied value.
+ */
+export async function isUserRateLimited(
+  userId: string,
+  scope: RateLimitScope,
+): Promise<RateLimitResult> {
+  const result = await checkKey(`${scopePrefix(scope)}u:${userId}`, RATE_LIMIT_MAX_PER_USER);
+  if (result.exceeded) {
+    return { limited: true, reason: 'per_user', hits: result.hits };
   }
   return { limited: false };
 }

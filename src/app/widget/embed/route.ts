@@ -1,16 +1,21 @@
 import { NextResponse } from "next/server";
+import { isValidTenantIdentifier } from "@/lib/security/public-ai-limits";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const tenantId = searchParams.get("tenant");
 
-  if (!tenantId) {
+  // Only a slug or UUID can ever name a tenant; anything else gets the same
+  // console error as a missing id and is never written into the script.
+  if (!isValidTenantIdentifier(tenantId)) {
     return new NextResponse('console.error("OVG Widget: Missing tenant ID");', {
       headers: { "Content-Type": "application/javascript" },
     });
   }
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000';
+  // Built server-side and inserted as a JSON string literal, never raw text.
+  const widgetSrc = `${appUrl}/widget/${encodeURIComponent(tenantId)}`;
 
   // The "Loader" script that clients paste into their HTML
   const script = `
@@ -23,7 +28,7 @@ export async function GET(request: Request) {
         target.appendChild(container);
 
         const iframe = document.createElement('iframe');
-        iframe.src = '${appUrl}/widget/${tenantId}';
+        iframe.src = ${JSON.stringify(widgetSrc)};
         iframe.style.position = 'fixed';
         iframe.style.bottom = '20px';
         iframe.style.right = '20px';

@@ -1,8 +1,17 @@
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getTenantBySlug } from '@/core/tenant/db';
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { parseVisitorContact, hasContactDetails } from '@/lib/ai/conversational-voice';
 import { upsertAppointmentLead } from '@/lib/booking/lead-dedup';
+import { gateAiRoute } from '@/lib/security/ai-route-gate';
+import { CHAT_MESSAGE_MAX_CHARS } from '@/lib/security/public-ai-limits';
+
+const SendAnonInputSchema = z.object({
+  tenantId: z.string().nullish(),
+  message: z.string().nullish(),
+  conversationId: z.string().nullish(),
+});
 
 function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -37,17 +46,37 @@ async function fetchInitialIntent(
 
 export async function POST(request: Request) {
   try {
-    const { tenantId, message, conversationId } = await request.json();
-    if (!tenantId || !message?.trim()) {
+    const parsed = SendAnonInputSchema.safeParse(await request.json());
+    if (!parsed.success) {
+      return NextResponse.json({ error: 'Invalid request body' }, { status: 400 });
+    }
+    const { tenantId, message, conversationId } = parsed.data;
+    if (!tenantId || !message || !message.trim()) {
       return NextResponse.json({ error: 'Missing tenantId or message content' }, { status: 400 });
     }
-    if (!conversationId || typeof conversationId !== 'string' || !isUuid(conversationId)) {
+    if (message.trim().length > CHAT_MESSAGE_MAX_CHARS) {
+      return NextResponse.json(
+        { error: `Message must be ${CHAT_MESSAGE_MAX_CHARS} characters or fewer` },
+        { status: 400 },
+      );
+    }
+    if (!conversationId || !isUuid(conversationId)) {
       return NextResponse.json({ error: 'Missing or invalid conversationId' }, { status: 400 });
     }
 
-    const tenant = await getTenantBySlug(tenantId, supabaseAdmin);
+    const gate = await gateAiRoute(request, { scope: 'chat-send-anon', tenantIdentifier: tenantId });
+    if (!gate.ok) {
+      return NextResponse.json({ error: gate.error }, { status: gate.status });
+    }
+
+    // Anonymous visitors: the tenant the gate resolved (active, rate limited).
+    // Signed-in callers (console preview): resolved here, as before.
+    const tenant =
+      gate.caller.kind === 'anon'
+        ? gate.caller.tenant
+        : await getTenantBySlug(tenantId, supabaseAdmin);
     if (!tenant) {
-      return NextResponse.json({ error: 'Unknown tenant' }, { status: 400 });
+      return NextResponse.json({ error: 'Unknown tenant' }, { status: 404 });
     }
 
     const { error: insertError } = await supabaseAdmin
