@@ -133,7 +133,8 @@ begin
   end if;
 end $$;
 
--- Writes client A may not make.
+-- Writes client A may not make. Each check is its own statement, so a failure
+-- (or a database crash) points at the exact line that caused it.
 do $$
 declare
   n int;
@@ -143,70 +144,84 @@ begin
   if n <> 0 then
     raise exception 'FAIL: client A updated client B';
   end if;
+end $$;
 
+do $$
+declare
+  n int;
+begin
   update public.tenants set widget_config = '{"iso":true}'::jsonb where id = 'b0000000-0000-4000-8000-000000000001';
   get diagnostics n = row_count;
   if n <> 1 then
     raise exception 'FAIL: client A should be able to update its own widget settings';
   end if;
+end $$;
 
-  begin
-    update public.tenants set plan_tier = 'enterprise' where id = 'b0000000-0000-4000-8000-000000000001';
-    raise exception 'FAIL: client A changed its own plan';
-  exception when insufficient_privilege then null;
-  end;
+do $$
+begin
+  update public.tenants set plan_tier = 'enterprise' where id = 'b0000000-0000-4000-8000-000000000001';
+  raise exception 'FAIL: client A changed its own plan';
+exception when insufficient_privilege then null;
+end $$;
 
-  begin
-    update public.tenants set reseller_id = 'a0000000-0000-4000-8000-000000000002' where id = 'b0000000-0000-4000-8000-000000000001';
-    raise exception 'FAIL: client A moved its tenant to another reseller';
-  exception when insufficient_privilege then null;
-  end;
+do $$
+begin
+  update public.tenants set reseller_id = 'a0000000-0000-4000-8000-000000000002' where id = 'b0000000-0000-4000-8000-000000000001';
+  raise exception 'FAIL: client A moved its tenant to another reseller';
+exception when insufficient_privilege then null;
+end $$;
 
-  begin
-    insert into public.user_resellers (user_id, reseller_id, role)
-    values ('c0000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000001', 'admin');
-    raise exception 'FAIL: client A made itself reseller staff';
-  exception when insufficient_privilege then null;
-  end;
+do $$
+begin
+  insert into public.user_resellers (user_id, reseller_id, role)
+  values ('c0000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000001', 'admin');
+  raise exception 'FAIL: client A made itself reseller staff';
+exception when insufficient_privilege then null;
+end $$;
 
-  begin
-    insert into public.account_members (account_id, user_id, role)
-    values ('d0000000-0000-4000-8000-000000000002', 'c0000000-0000-4000-8000-000000000002', 'owner');
-    raise exception 'FAIL: client A joined client B''s account';
-  exception when insufficient_privilege then null;
-  end;
+do $$
+begin
+  insert into public.account_members (account_id, user_id, role)
+  values ('d0000000-0000-4000-8000-000000000002', 'c0000000-0000-4000-8000-000000000002', 'owner');
+  raise exception 'FAIL: client A joined client B''s account';
+exception when insufficient_privilege then null;
+end $$;
 
-  begin
-    insert into public.chat_messages (tenant_id, sender_id, message)
-    values ('b0000000-0000-4000-8000-000000000002', 'c0000000-0000-4000-8000-000000000002', 'iso intruder');
-    raise exception 'FAIL: client A wrote into client B''s chat';
-  exception when insufficient_privilege then null;
-  end;
+do $$
+begin
+  insert into public.chat_messages (tenant_id, sender_id, message)
+  values ('b0000000-0000-4000-8000-000000000002', 'c0000000-0000-4000-8000-000000000002', 'iso intruder');
+  raise exception 'FAIL: client A wrote into client B''s chat';
+exception when insufficient_privilege then null;
+end $$;
 
-  begin
-    insert into public.tenant_knowledge (tenant_id, title, content)
-    values ('b0000000-0000-4000-8000-000000000002', 'iso intruder', 'x');
-    raise exception 'FAIL: client A wrote into client B''s knowledge';
-  exception when insufficient_privilege then null;
-  end;
+do $$
+begin
+  insert into public.tenant_knowledge (tenant_id, title, content)
+  values ('b0000000-0000-4000-8000-000000000002', 'iso intruder', 'x');
+  raise exception 'FAIL: client A wrote into client B''s knowledge';
+exception when insufficient_privilege then null;
+end $$;
 
-  begin
-    perform provider_customer_id from public.billing_accounts;
-    raise exception 'FAIL: payment provider fields are readable from the browser';
-  exception when insufficient_privilege then null;
-  end;
+do $$
+begin
+  perform provider_customer_id from public.billing_accounts;
+  raise exception 'FAIL: payment provider fields are readable from the browser';
+exception when insufficient_privilege then null;
+end $$;
 
-  begin
-    perform public.set_active_tenant('b0000000-0000-4000-8000-000000000002');
-    raise exception 'FAIL: client A switched to client B';
-  exception when insufficient_privilege then null;
-  end;
+do $$
+begin
+  perform public.set_active_tenant('b0000000-0000-4000-8000-000000000002');
+  raise exception 'FAIL: client A switched to client B';
+exception when insufficient_privilege then null;
+end $$;
 
-  begin
-    perform public.user_can_access_tenant('c0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000002');
-    raise exception 'FAIL: the server-only access check is callable from the browser';
-  exception when insufficient_privilege then null;
-  end;
+do $$
+begin
+  perform public.user_can_access_tenant('c0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000002');
+  raise exception 'FAIL: the server-only access check is callable from the browser';
+exception when insufficient_privilege then null;
 end $$;
 
 reset role;
