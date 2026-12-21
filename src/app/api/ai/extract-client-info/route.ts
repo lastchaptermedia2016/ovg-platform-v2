@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import Groq from 'groq-sdk';
 import { z } from 'zod';
+import { gateSignedInAiRoute } from '@/lib/security/ai-route-gate';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,6 +26,11 @@ const ExtractClientInfoResponseSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const gate = await gateSignedInAiRoute('ai-extract-client-info');
+  if (!gate.ok) {
+    return NextResponse.json({ error: gate.error }, { status: gate.status });
+  }
+
   try {
     const apiKey = process.env.GROQ_API_KEY;
     if (!apiKey) {

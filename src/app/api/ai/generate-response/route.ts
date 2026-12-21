@@ -1,9 +1,15 @@
 import Groq from "groq-sdk";
 import { NextResponse } from "next/server";
+import { gateSignedInAiRoute } from '@/lib/security/ai-route-gate';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
+  const gate = await gateSignedInAiRoute('ai-generate-response');
+  if (!gate.ok) {
+    return NextResponse.json({ error: gate.error }, { status: gate.status });
+  }
+
   try {
     const { context, field, value } = await req.json();
 

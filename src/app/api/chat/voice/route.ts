@@ -1,6 +1,10 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { processUserMessage } from "@/core/widget/actions/chat";
+import { processUserMessage } from "@/core/widget/chat/process-user-message";
+import {
+  describeTenantPromptProfileFailure,
+  loadTenantPromptProfile,
+} from "@/core/tenant/prompt-profile";
 import { getTenantBySlug } from "@/core/tenant/db";
 import { getTenantKnowledgeContext, type KnowledgeItem } from "@/lib/reseller/tenant-knowledge-engine";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -60,6 +64,17 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // The reply is built from the tenant's prompt profile. A failed lookup is
+    // reported, never answered with a nameless generic prompt.
+    const profileResult = await loadTenantPromptProfile(supabaseAdmin, tenant.id);
+    if (!profileResult.ok) {
+      console.error(
+        "[chat/voice] tenant prompt profile unavailable:",
+        describeTenantPromptProfileFailure(profileResult),
+      );
+      return json({ success: false, message: "Assistant is unavailable right now" }, 503);
+    }
+
     // Fetch knowledge entries for the widget surface (keyed on the internal id,
     // as tenant_knowledge.tenant_id is).
     let knowledgeEntries: KnowledgeEntry[] = [];
@@ -83,12 +98,11 @@ export async function POST(request: NextRequest) {
 
     let fullText = "";
     let audioBase64 = "";
-    const voiceUsed = "hannah";
+    let voiceUsed: string | null = null;
 
-    // processUserMessage looks the tenant up by its public tenant_id slug.
     for await (const chunk of processUserMessage(
       message,
-      tenant.tenant_id,
+      profileResult.profile,
       knowledgeEntries
     )) {
       if (chunk.type === "text") {
@@ -96,6 +110,7 @@ export async function POST(request: NextRequest) {
       }
       if (chunk.type === "audio") {
         audioBase64 = chunk.audioBase64;
+        voiceUsed = chunk.voice;
       }
       if (chunk.type === "error") {
         return json({ success: false, message: chunk.message }, 500);

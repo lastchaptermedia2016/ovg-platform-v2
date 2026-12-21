@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Groq from 'groq-sdk';
 import { createClient } from '@/lib/supabase/server';
+import { gateSignedInAiRoute } from '@/lib/security/ai-route-gate';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,6 +13,11 @@ interface BrandAnalysis {
 }
 
 export async function POST(request: NextRequest) {
+  const gate = await gateSignedInAiRoute('ai-sync-brand');
+  if (!gate.ok) {
+    return NextResponse.json({ error: gate.error }, { status: gate.status });
+  }
+
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) {
     console.error('❌ GROQ_API_KEY not configured');

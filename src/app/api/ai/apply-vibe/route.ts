@@ -1,9 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { applyVibe, ApplyVibeRequestSchema } from '@/lib/ai/apply-vibe';
+import { gateSignedInAiRoute } from '@/lib/security/ai-route-gate';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest) {
+  const gate = await gateSignedInAiRoute('ai-apply-vibe');
+  if (!gate.ok) {
+    return NextResponse.json({ error: gate.error }, { status: gate.status });
+  }
+
   try {
     const body = await request.json();
     const validation = ApplyVibeRequestSchema.safeParse(body);

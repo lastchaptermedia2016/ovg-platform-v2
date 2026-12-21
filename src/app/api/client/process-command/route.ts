@@ -35,6 +35,11 @@ import { getTenantKnowledgeContext, type KnowledgeItem } from '@/lib/reseller/te
 import { getClientMemories, extractAndStoreMemories, type ClientMemoryMap } from '@/lib/ai/memory-service';
 import { getVisitorMemories, extractAndStoreVisitorMemories, touchVisitorMemory, normalizeVisitorPhone, normalizeVisitorEmail, type VisitorIdentityType } from '@/lib/ai/memory-service';
 import { resolveTenantId } from '@/lib/resolveTenantId';
+import {
+  describeTenantPromptProfileFailure,
+  loadTenantPromptProfile,
+  type TenantPromptProfile,
+} from '@/core/tenant/prompt-profile';
 import { logPlatformAction, persistChatMessage } from '@/lib/audit/platform-logger';
 import {
   resolveActiveTools,
@@ -1353,32 +1358,6 @@ export async function POST(request: NextRequest): Promise<NextResponse<ClientCom
 // ──────────────────────────── Semantic Fallback ──────────────────────────
 
 /**
- * Server-authoritatively resolve the current tenant's live branding/config row
- * by the resolved `tenantId`. Used to hydrate the LLM system prompt so the AI
- * concierge has situational memory of the host business identity and active
- * tenant settings. Failures degrade to `null` (the builder falls back to safe
- * defaults) so the command pipeline is never blocked by a branding read.
- */
-async function fetchTenantDetails(
-  supabase: SupabaseClient | null,
-  tenantId: string | null,
-): Promise<Record<string, unknown> | null> {
-  if (!supabase || !tenantId) return null;
-  try {
-    const { data, error } = await supabase
-      .from('tenants')
-      .select('id, tenant_id, name, branding_colors, system_prompt, preferred_voice, pricing_tier_key, show_ovg_branding, widget_config')
-      .or(`id.eq.${tenantId},tenant_id.eq.${tenantId}`)
-      .maybeSingle();
-    if (error || !data) return null;
-    return data as Record<string, unknown>;
-  } catch (err) {
-    console.error('[process-command] tenant detail fetch error:', err);
-    return null;
-  }
-}
-
-/**
  * Tier 2 conversational fallback, invoked only when Tier 1 deterministic
  * parsing fails to resolve an intent.
  *
@@ -1492,7 +1471,33 @@ async function runSemanticFallback(
     // Anonymous callers cannot read `tenants` via RLS, so hydrate with the
     // admin client; authenticated callers use their own session client.
     const tenantClient = isAnon ? supabaseAdmin : (persistCtx?.supabase ?? null);
-    const tenantDetails = await fetchTenantDetails(tenantClient, persistCtx?.tenantId ?? null);
+
+    // The tenant's identity (name, persona, brand, operator prompt) drives the
+    // reply. When a tenant is resolved but its profile cannot be read, report
+    // it rather than answer as a nameless "your business". Only a caller with
+    // no tenant at all gets the builder's generic defaults.
+    let tenantDetails: TenantPromptProfile | null = null;
+    if (tenantClient && persistCtx?.tenantId) {
+      const profileResult = await loadTenantPromptProfile(tenantClient, persistCtx.tenantId);
+      if (!profileResult.ok) {
+        console.error(
+          '[process-command] tenant prompt profile unavailable:',
+          describeTenantPromptProfileFailure(profileResult),
+        );
+        return corsJson(
+          {
+            success: false,
+            actionType: 'CLIENT_NOP',
+            targetIds: [],
+            payload: {},
+            summary: 'The assistant is unavailable right now. Please try again shortly.',
+            error: 'Tenant profile unavailable',
+          },
+          503,
+        );
+      }
+      tenantDetails = profileResult.profile;
+    }
 
     // ── KB-RAG-TRACE: incoming tenant identity ──────────────────────────
     // Gated: `text` is the client's VERBATIM free-text command (may contain a
@@ -1546,12 +1551,25 @@ async function runSemanticFallback(
       }
     }
 
+    // Studio preview drafts (unsaved brand name, persona, vibe) override the
+    // saved tenant identity for this one reply. They come from the signed-in
+    // Studio only: an anonymous widget caller must not be able to rename or
+    // re-voice a tenant's assistant.
+    const draft: PreviewDraft = isAnon ? {} : previewDraft;
+    const promptTenant: TenantPromptProfile | null = tenantDetails
+      ? {
+          ...tenantDetails,
+          ...(draft.brandName ? { name: draft.brandName } : {}),
+          ...(draft.persona ? { preferred_voice: draft.persona } : {}),
+        }
+      : null;
+
     const hydratedSystemPrompt = buildSystemPrompt(
-      tenantDetails,
+      promptTenant,
       {
-        vibe: previewDraft.vibe,
-        persona: previewDraft.persona,
-        businessName: previewDraft.brandName,
+        vibe: draft.vibe,
+        persona: draft.persona,
+        businessName: draft.brandName,
       },
       memories,
       isAnon ? 'public' : 'client',
