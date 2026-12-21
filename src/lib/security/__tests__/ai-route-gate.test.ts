@@ -1,6 +1,6 @@
 // Contract for the shared voice/chat access gate.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { gateAiRoute, clientIp } from '../ai-route-gate';
+import { gateAiRoute, gateSignedInAiRoute, clientIp } from '../ai-route-gate';
 import { getAuthenticatedUser } from '@/lib/auth/server';
 import { getTenantBySlug, type Tenant } from '@/core/tenant/db';
 import { isAnonRateLimited, isUserRateLimited } from '@/lib/rate-limit/tenant-rate-limit';
@@ -112,5 +112,36 @@ describe('clientIp', () => {
   it('falls back to x-real-ip, then unknown', () => {
     expect(clientIp(req({ 'x-real-ip': '198.51.100.4' }))).toBe('198.51.100.4');
     expect(clientIp(req())).toBe('unknown');
+  });
+});
+
+describe('gateSignedInAiRoute: console-only AI routes', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUserLimit.mockResolvedValue({ limited: false });
+  });
+
+  it('refuses a caller with no session (401) without touching the limiter', async () => {
+    anon();
+    expect(await gateSignedInAiRoute('ai-generate-response')).toEqual({
+      ok: false,
+      status: 401,
+      error: 'Unauthorized',
+    });
+    expect(mockUserLimit).not.toHaveBeenCalled();
+    expect(mockTenant).not.toHaveBeenCalled();
+  });
+
+  it('limits a signed-in user per scope (429)', async () => {
+    mockAuth.mockResolvedValue({ user: null, userId: 'user-1', email: 'a@b.co', error: null });
+    mockUserLimit.mockResolvedValue({ limited: true, reason: 'per_user' });
+    const result = await gateSignedInAiRoute('ai-sync-brand');
+    expect(result).toMatchObject({ ok: false, status: 429 });
+    expect(mockUserLimit).toHaveBeenCalledWith('user-1', 'ai-sync-brand');
+  });
+
+  it('admits a signed-in user under the limit', async () => {
+    mockAuth.mockResolvedValue({ user: null, userId: 'user-1', email: 'a@b.co', error: null });
+    expect(await gateSignedInAiRoute('ai-apply-vibe')).toEqual({ ok: true, userId: 'user-1' });
   });
 });

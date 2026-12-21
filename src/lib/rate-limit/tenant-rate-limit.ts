@@ -39,7 +39,18 @@ export const RATE_LIMIT_WINDOW_SECONDS = 60;
  * three hits of a single shared per-IP allowance. Omitting the scope keeps the
  * original, unscoped keys used by the widget chat routes.
  */
-export type RateLimitScope = 'tts' | 'stt' | 'chat-voice' | 'chat-send-anon';
+export type RateLimitScope =
+  | 'tts'
+  | 'stt'
+  | 'chat-voice'
+  | 'chat-send-anon'
+  // Signed-in console routes that call the model (see gateSignedInAiRoute).
+  | 'ai-generate-response'
+  | 'ai-extract-client-info'
+  | 'ai-sync-brand'
+  | 'ai-apply-vibe'
+  | 'ai-voice-design'
+  | 'ai-automotive';
 
 export interface RateLimitResult {
   limited: boolean;

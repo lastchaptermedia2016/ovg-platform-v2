@@ -5,7 +5,8 @@ import { POST } from '../route';
 import { getAuthenticatedUser } from '@/lib/auth/server';
 import { getTenantBySlug } from '@/core/tenant/db';
 import { isAnonRateLimited, isUserRateLimited } from '@/lib/rate-limit/tenant-rate-limit';
-import { processUserMessage } from '@/core/widget/actions/chat';
+import { processUserMessage } from '@/core/widget/chat/process-user-message';
+import { loadTenantPromptProfile } from '@/core/tenant/prompt-profile';
 import { getTenantKnowledgeContext } from '@/lib/reseller/tenant-knowledge-engine';
 import { CHAT_MESSAGE_MAX_CHARS } from '@/lib/security/public-ai-limits';
 
@@ -16,7 +17,11 @@ vi.mock('@/lib/rate-limit/tenant-rate-limit', () => ({
   isAnonRateLimited: vi.fn(),
   isUserRateLimited: vi.fn(),
 }));
-vi.mock('@/core/widget/actions/chat', () => ({ processUserMessage: vi.fn() }));
+vi.mock('@/core/widget/chat/process-user-message', () => ({ processUserMessage: vi.fn() }));
+vi.mock('@/core/tenant/prompt-profile', async () => {
+  const actual = await vi.importActual<typeof import('@/core/tenant/prompt-profile')>('@/core/tenant/prompt-profile');
+  return { ...actual, loadTenantPromptProfile: vi.fn() };
+});
 vi.mock('@/lib/reseller/tenant-knowledge-engine', () => ({ getTenantKnowledgeContext: vi.fn() }));
 
 const mockAuth = vi.mocked(getAuthenticatedUser);
@@ -25,6 +30,7 @@ const mockAnonLimit = vi.mocked(isAnonRateLimited);
 const mockUserLimit = vi.mocked(isUserRateLimited);
 const mockProcess = vi.mocked(processUserMessage);
 const mockKnowledge = vi.mocked(getTenantKnowledgeContext);
+const mockProfile = vi.mocked(loadTenantPromptProfile);
 
 const TENANT = {
   id: '0b8c1e0e-4c55-4f39-9a3e-5c0f6a1d2b3c',
@@ -36,6 +42,19 @@ const TENANT = {
   preferred_voice: 'hannah',
   system_prompt: null,
   is_active: true,
+};
+
+const PROFILE = {
+  id: TENANT.id,
+  tenant_id: TENANT.tenant_id,
+  name: TENANT.name,
+  branding_colors: {},
+  system_prompt: null,
+  preferred_voice: 'hannah',
+  voice_id: null,
+  pricing_tier_key: null,
+  show_ovg_branding: false,
+  widget_config: null,
 };
 
 function post(body: unknown) {
@@ -54,6 +73,7 @@ beforeEach(() => {
   mockAnonLimit.mockResolvedValue({ limited: false });
   mockUserLimit.mockResolvedValue({ limited: false });
   mockKnowledge.mockResolvedValue({ contextString: '', items: [], error: null });
+  mockProfile.mockResolvedValue({ ok: true, profile: PROFILE });
   mockProcess.mockImplementation(async function* () {
     yield { type: 'text' as const, content: 'Hello there' };
   });
@@ -96,8 +116,36 @@ describe('POST /api/chat/voice gate', () => {
     expect(res.status).toBe(200);
     expect((await res.json()).text).toBe('Hello there');
     expect(mockKnowledge).toHaveBeenCalledWith(TENANT.id, {});
-    expect(mockProcess).toHaveBeenCalledWith('hi', TENANT.tenant_id, []);
+    expect(mockProcess).toHaveBeenCalledWith('hi', PROFILE, []);
     expect(mockAnonLimit).toHaveBeenCalledWith(TENANT.id, 'unknown', 'chat-voice');
+    expect(mockProfile).toHaveBeenCalledWith({}, TENANT.id);
+  });
+
+  it('reports the voice actually used for the audio reply', async () => {
+    mockProcess.mockImplementation(async function* () {
+      yield { type: 'text' as const, content: 'Hi' };
+      yield { type: 'audio' as const, audioBase64: 'UklGRg==', format: 'wav' as const, voice: 'tara' };
+    });
+    const res = await post({ message: 'hi', tenantId: 'levers-and-locks' });
+    expect((await res.json()).voiceUsed).toBe('tara');
+  });
+
+  it('returns 503 and never runs the model when the tenant profile query fails', async () => {
+    mockProfile.mockResolvedValue({
+      ok: false,
+      reason: 'query_failed',
+      code: '42703',
+      message: 'column tenants.preferred_voice does not exist',
+    });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await post({ message: 'hi', tenantId: 'levers-and-locks' });
+    expect(res.status).toBe(503);
+    expect(mockProcess).not.toHaveBeenCalled();
+    expect(errorSpy).toHaveBeenCalledWith(
+      '[chat/voice] tenant prompt profile unavailable:',
+      'query failed (42703): column tenants.preferred_voice does not exist',
+    );
+    errorSpy.mockRestore();
   });
 
   it('answers a signed-in caller who names a tenant', async () => {
@@ -105,7 +153,7 @@ describe('POST /api/chat/voice gate', () => {
     const res = await post({ message: 'hi', tenantId: 'levers-and-locks' });
     expect(res.status).toBe(200);
     expect(mockUserLimit).toHaveBeenCalledWith('user-1', 'chat-voice');
-    expect(mockProcess).toHaveBeenCalledWith('hi', TENANT.tenant_id, []);
+    expect(mockProcess).toHaveBeenCalledWith('hi', PROFILE, []);
   });
 
   it('rejects a signed-in caller with no tenant (400): there is no default tenant', async () => {

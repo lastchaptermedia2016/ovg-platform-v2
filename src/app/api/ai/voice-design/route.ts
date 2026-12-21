@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Groq from 'groq-sdk';
 import { z } from 'zod';
+import { gateSignedInAiRoute } from '@/lib/security/ai-route-gate';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +31,11 @@ const DesignCommandSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
+  const gate = await gateSignedInAiRoute('ai-voice-design');
+  if (!gate.ok) {
+    return NextResponse.json({ error: gate.error }, { status: gate.status });
+  }
+
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) {
     return NextResponse.json(

@@ -208,7 +208,7 @@ auth posture each generally follows (the two-step perimeter is `getAuthenticated
 | Group | Base | Purpose | Typical auth |
 |---|---|---|---|
 | Public / Widget | `/api/widget`, `/api/client/process-command`, `/api/client/stt` | Anonymous embed, chat, voice command routing | Anonymous-tolerant; rate-limited; restricted anon allowlist on command execution |
-| Client AI | `/api/ai/*` | Voice-driven client creation, branding sync, STT/TTS, response generation | Authenticated; `user_resellers` membership enforced |
+| Client AI | `/api/ai/*` | Voice-driven client creation, branding sync, STT/TTS, response generation | Authenticated; `user_resellers` membership enforced. Console-only model routes (`generate-response`, `extract-client-info`, `sync-brand`, `apply-vibe`, `voice-design`, `automotive`) pass `gateSignedInAiRoute` (session required, per-user limit) |
 | Reseller | `/api/reseller/*`, `/api/resellers/*` | Tenant provisioning, signals, tenant knowledge, branding, assets | Authenticated + slug ownership |
 | Tenant config | `/api/tenants/*` | Config, pricing, AI engine, integration suite updates | Authenticated + `validateTenantOwnership` |
 | Chat / Live | `/api/chat/*` | Conversations, messages, mute, read state, voice | Authenticated for reads; service-role for state |
@@ -225,6 +225,13 @@ limiter** (15/60s per-IP + 200/60s per-tenant via the `check_rate_limit` RPC) an
 execution is blocked for anon. `SYSTEM_BOOKING_CAPTURE` writes a `tenant_appointments`
 row with `status: 'LEAD'`. Its CORS `*` is deliberate — rate limiting, not CORS, is the
 real boundary.
+
+Every path that reaches the model goes through a gated route. No `"use server"`
+module may call the AI (a server action is a public endpoint outside the route
+gates); `src/lib/security/__tests__/no-ai-server-actions.test.ts` enforces this.
+The tenant fields a reply is built from are loaded by
+`loadTenantPromptProfile` (`src/core/tenant/prompt-profile.ts`), which reports a
+failed query or missing row instead of falling back to a nameless prompt.
 
 ---
 

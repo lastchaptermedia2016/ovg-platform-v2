@@ -1,6 +1,13 @@
 /**
- * Access gate for the shared voice and chat routes (/api/ai/speech,
- * /api/ai/stt, /api/chat/voice, /api/chat/send-anon).
+ * Access gates for every route that reaches the AI.
+ *
+ * gateAiRoute: the shared voice and chat routes (/api/ai/speech, /api/ai/stt,
+ * /api/chat/voice, /api/chat/send-anon), which signed-in consoles and the
+ * anonymous widget both call.
+ *
+ * gateSignedInAiRoute: console-only AI routes (/api/ai/generate-response,
+ * extract-client-info, sync-brand, apply-vibe, voice-design, automotive),
+ * which only signed-in users may call.
  *
  * Two kinds of caller reach these routes:
  *
@@ -69,4 +76,25 @@ export async function gateAiRoute(
   }
 
   return { ok: true, caller: { kind: 'anon', tenant } };
+}
+
+export type SignedInAiGateResult =
+  | { ok: true; userId: string }
+  | { ok: false; status: 401 | 429; error: string };
+
+/**
+ * Gate for AI routes that only the signed-in consoles call. No anonymous
+ * path: a caller without a Supabase session is refused before any model call,
+ * and each user is limited per scope through check_rate_limit.
+ */
+export async function gateSignedInAiRoute(scope: RateLimitScope): Promise<SignedInAiGateResult> {
+  const { userId } = await getAuthenticatedUser();
+  if (!userId) {
+    return { ok: false, status: 401, error: 'Unauthorized' };
+  }
+  const limit = await isUserRateLimited(userId, scope);
+  if (limit.limited) {
+    return { ok: false, status: 429, error: 'Rate limited. Please try again later.' };
+  }
+  return { ok: true, userId };
 }

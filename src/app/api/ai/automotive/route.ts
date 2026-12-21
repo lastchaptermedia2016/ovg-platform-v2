@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { AUTOMOTIVE_CONSULTANT } from '@/core/ai/system-prompts';
 import { mockNaTISLookup, saveVehicle, buildVehicleRecord } from '@/lib/services/automotive';
 import type { NaTISLookupResult } from '@/lib/services/automotive';
+import { gateSignedInAiRoute } from '@/lib/security/ai-route-gate';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,6 +54,11 @@ function extractVIN(text: string): string | null {
 }
 
 export async function POST(request: NextRequest) {
+  const gate = await gateSignedInAiRoute('ai-automotive');
+  if (!gate.ok) {
+    return NextResponse.json({ error: gate.error }, { status: gate.status });
+  }
+
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) {
     return NextResponse.json({ error: 'AI service not configured' }, { status: 500 });
@@ -162,6 +168,11 @@ Common STT issues: "zero" may be spoken as letter O, and "oh" may mean zero.`,
  * POST /api/ai/automotive/save
  */
 export async function PUT(request: NextRequest) {
+  const gate = await gateSignedInAiRoute('ai-automotive');
+  if (!gate.ok) {
+    return NextResponse.json({ error: gate.error }, { status: gate.status });
+  }
+
   try {
     const body = await request.json();
     const { tenantId, lookupResult: rawLookup } = body;
