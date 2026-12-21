@@ -1,7 +1,7 @@
 'use client';
 
 import { createClient } from '@/lib/supabase/client';
-import { resolveTenantId } from '@/lib/resolveTenantId';
+import { resolveClientTenant } from '@/lib/client/resolveClientTenant';
 import TelemetryGrid from '@/components/dashboard/TelemetryGrid';
 import SystemStatusMonitor from '@/components/dashboard/SystemStatusMonitor';
 import ControlPanel from '@/components/dashboard/ControlPanel';
@@ -38,7 +38,7 @@ export default function ClientDashboardPage() {
         return;
       }
       if (!tenantId) {
-        const { data: resolvedTenantId } = await resolveTenantId(data.session.user.id);
+        const { data: resolvedTenantId } = await resolveClientTenant();
         if (resolvedTenantId) {
           setTenantId(resolvedTenantId);
         }

@@ -9,7 +9,7 @@ import { NextRequest } from 'next/server';
 import { POST, OPTIONS } from '../route';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getAuthenticatedUser, createAuthClient } from '@/lib/auth/server';
-import { resolveTenantId } from '@/lib/resolveTenantId';
+import { resolveClientTenant } from '@/lib/client/resolveClientTenant';
 import { persistChatMessage, logPlatformAction } from '@/lib/audit/platform-logger';
 import { buildSystemPrompt } from '@/lib/ai/system-prompt-builder';
 import { TENANT_PROMPT_PROFILE_COLUMNS } from '@/core/tenant/prompt-profile';
@@ -96,8 +96,8 @@ vi.mock('@/lib/auth/server', () => ({
   createAuthClient: vi.fn(),
 }));
 
-vi.mock('@/lib/resolveTenantId', () => ({
-  resolveTenantId: vi.fn(),
+vi.mock('@/lib/client/resolveClientTenant', () => ({
+  resolveClientTenant: vi.fn(),
 }));
 
 vi.mock('@/lib/audit/platform-logger', () => ({
@@ -142,7 +142,7 @@ vi.mock('@/lib/ai/memory-service', async () => {
 
 const mockAuth = vi.mocked(getAuthenticatedUser);
 const mockCreateAuthClient = vi.mocked(createAuthClient);
-const mockResolveTenantId = vi.mocked(resolveTenantId);
+const mockResolveClientTenant = vi.mocked(resolveClientTenant);
 const mockGetTenantKnowledgeContext = vi.mocked(getTenantKnowledgeContext);
 const mockGetClientMemories = vi.mocked(getClientMemories);
 const mockExtractAndStoreMemories = vi.mocked(extractAndStoreMemories);
@@ -174,9 +174,12 @@ beforeEach(() => {
     auth: { getUser: vi.fn() },
     ...chainMethods,
   } as unknown as Awaited<ReturnType<typeof createAuthClient>>);
-  mockResolveTenantId.mockResolvedValue({
+  mockResolveClientTenant.mockResolvedValue({
     data: 'tenant-uuid-123',
     widget_config: null,
+    resellerId: 'reseller-uuid-1',
+    resellerSlug: 'acme',
+    access: 'member',
     error: null,
   });
   mockGetClientMemories.mockResolvedValue({});
@@ -1279,7 +1282,7 @@ describe('POST /api/client/process-command - System Prompt Hydration', () => {
       email: 'client@example.com',
       error: null,
     });
-    mockResolveTenantId.mockResolvedValue({ data: 'tenant-uuid-123', widget_config: null, error: null });
+    mockResolveClientTenant.mockResolvedValue({ data: 'tenant-uuid-123', widget_config: null, resellerId: 'reseller-uuid-1', resellerSlug: 'acme', access: 'member', error: null });
     mockGetTenantKnowledgeContext.mockReset();
     mockGetTenantKnowledgeContext.mockResolvedValue({
       contextString: '',
@@ -1332,7 +1335,7 @@ describe('POST /api/client/process-command - System Prompt Hydration', () => {
 
     await post('how do I customize the header?');
 
-    // resolveTenantId (signed-in) and the anon resolver both yield tenants.id,
+    // resolveClientTenant (signed-in) and the anon resolver both yield tenants.id,
     // so the profile is read by primary key with the shared column list.
     expect(chainMethods.select).toHaveBeenCalledWith(TENANT_PROMPT_PROFILE_COLUMNS);
     expect(chainMethods.eq).toHaveBeenCalledWith('id', 'tenant-uuid-123');

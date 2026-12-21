@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useEffect } from 'react';
 import { createClient as createSupabaseClient } from '@/lib/supabase/client';
-import { resolveTenantId } from '@/lib/resolveTenantId';
+import { resolveClientTenant } from '@/lib/client/resolveClientTenant';
 import { useStudioDraft, toCanonicalAIPersona } from '@/contexts/StudioDraftContext';
 import type { CanonicalAIPersona } from '@/lib/schemas/tenant-config.canonical';
 
@@ -48,7 +48,7 @@ export default function PersonaPage() {
     supabase.auth.getSession().then(async ({ data }) => {
       const session = data.session;
       if (session?.user) {
-        const { data: tenantIdResult, error } = await resolveTenantId(session.user.id);
+        const { data: tenantIdResult, error } = await resolveClientTenant();
         if (error) {
           setTenantIdError(error.message);
         } else {

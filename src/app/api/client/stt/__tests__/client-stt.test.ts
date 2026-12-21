@@ -50,31 +50,25 @@ const mockCreateAuthClient = vi.mocked(createAuthClient);
 const mockAdminFrom = vi.mocked(supabaseAdmin.from);
 const mockLogVoiceSession = vi.mocked(logVoiceSession);
 
-/** Build a chain that resolves (or fails to resolve) the tenant. */
+/** Build a signed-in client that resolves (or fails to resolve) the tenant. */
 function makeAuthChain(opts: { resellerId?: string | null } = {}) {
   const resellerId = opts.resellerId === undefined ? 'r1' : opts.resellerId;
   return {
-    from: (table: string) => ({
-      select: () => {
-        if (table === 'user_resellers') {
-          return {
-            eq: () => ({
-              maybeSingle: () =>
-                Promise.resolve(
-                  resellerId === null
-                    ? { data: null, error: null }
-                    : { data: { reseller_id: resellerId }, error: null },
-                ),
-            }),
-          };
-        }
-        // resolveTenantId awaits this chain directly (no .maybeSingle),
-        // so .eq() must itself be a thenable.
-        return {
-          eq: () =>
-            Promise.resolve({ data: [{ id: 'tenant-1' }], error: null }),
-        };
-      },
+    // public.resolve_client_tenant(): no row when the login has no tenant.
+    rpc: () =>
+      Promise.resolve({
+        data:
+          resellerId === null
+            ? []
+            : [{ tenant_id: 'tenant-1', reseller_id: resellerId, reseller_slug: 'acme', access: 'member' }],
+        error: null,
+      }),
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: () => Promise.resolve({ data: { id: 'tenant-1', widget_config: null }, error: null }),
+        }),
+      }),
     }),
   };
 }

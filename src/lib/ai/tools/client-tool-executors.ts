@@ -5,7 +5,7 @@
  *
  * Each executor follows a strict security contract:
  *  1. Resolve the active tenantId from the authenticated session
- *     (via `resolveTenantId` — never trusts LLM-supplied tenantId).
+ *     (via `resolveClientTenant` — never trusts LLM-supplied tenantId).
  *  2. Fast-fail: check `canExecute` permission client-side (replicates
  *     `checkTenantAiExecutePermission` using the browser supabase client
  *     so we can read `widget_config.aiPersona.conversationStyle`).
@@ -20,7 +20,7 @@
  */
 
 import { createClient as createBrowserClient } from '@/lib/supabase/client';
-import { resolveTenantId } from '@/lib/resolveTenantId';
+import { resolveClientTenant } from '@/lib/client/resolveClientTenant';
 import {
   AiUpdateBrandingParams,
   AiUpdatePersonaParams,
@@ -69,7 +69,7 @@ async function resolveTenantWithPermission(): Promise<CanExecuteResult> {
     return { allowed: false, tenantId: '', reason: 'No authenticated session' };
   }
 
-  const { data: tenantId, error: tenantError } = await resolveTenantId(user.id, supabase);
+  const { data: tenantId, error: tenantError } = await resolveClientTenant(supabase);
 
   if (tenantError || !tenantId) {
     return {

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUser, createAuthClient } from '@/lib/auth/server';
-import { resolveTenantId } from '@/lib/resolveTenantId';
+import { resolveClientTenant } from '@/lib/client/resolveClientTenant';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
 const BUCKET = 'widget-assets';
@@ -29,7 +29,7 @@ export async function POST(request: NextRequest) {
     }
 
     const supabase = await createAuthClient();
-    const { data: tenantId, error: tenantError } = await resolveTenantId(userId, supabase);
+    const { data: tenantId, error: tenantError } = await resolveClientTenant(supabase);
     if (tenantError || !tenantId) {
       console.warn('[UploadAsset] No tenant resolved for user', userId, tenantError?.message);
       return NextResponse.json(

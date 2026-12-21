@@ -1,5 +1,5 @@
 import { createClient } from '@/lib/supabase/server';
-import { resolveTenantId } from '@/lib/resolveTenantId';
+import { resolveClientTenant } from '@/lib/client/resolveClientTenant';
 
 export default async function DashboardLayout({
   children,
@@ -11,7 +11,7 @@ export default async function DashboardLayout({
 
   let tenantId: string | null = null;
   if (user?.id) {
-    const resolved = await resolveTenantId(user.id, supabase);
+    const resolved = await resolveClientTenant(supabase);
     if (resolved.data) {
       tenantId = resolved.data;
     }

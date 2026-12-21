@@ -4,7 +4,7 @@ import { useState, useCallback, useEffect } from "react";
 import { Loader2, Save, Settings2 } from "lucide-react";
 import type { CanonicalAIPersona } from "@/lib/schemas/tenant-config.canonical";
 import { createClient } from "@/lib/supabase/client";
-import { resolveTenantId } from "@/lib/resolveTenantId";
+import { resolveClientTenant } from "@/lib/client/resolveClientTenant";
 import { useStudioDraft } from "@/contexts/StudioDraftContext";
 
 // ────────────────────────────────────────────────────────────────────
@@ -75,8 +75,8 @@ export default function AIPersonaSettings() {
           throw new Error("Unauthenticated");
         }
 
-        // Resolve the tenant for this user via resolveTenantId (user_resellers → tenants)
-        const { data: resolvedTenantId, error: tenantIdErr } = await resolveTenantId(user.id);
+        // Resolve the tenant for this user via resolveClientTenant (the tenant this login may open)
+        const { data: resolvedTenantId, error: tenantIdErr } = await resolveClientTenant();
         if (tenantIdErr || !resolvedTenantId) {
           throw new Error(tenantIdErr?.message || "No tenant association found");
         }

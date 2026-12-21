@@ -34,7 +34,7 @@ import { hasNavigationIntent, isDashboardAlias, resolveClientStudioTab, resolveN
 import { getTenantKnowledgeContext, type KnowledgeItem } from '@/lib/reseller/tenant-knowledge-engine';
 import { getClientMemories, extractAndStoreMemories, type ClientMemoryMap } from '@/lib/ai/memory-service';
 import { getVisitorMemories, extractAndStoreVisitorMemories, touchVisitorMemory, normalizeVisitorPhone, normalizeVisitorEmail, type VisitorIdentityType } from '@/lib/ai/memory-service';
-import { resolveTenantId } from '@/lib/resolveTenantId';
+import { resolveClientTenant } from '@/lib/client/resolveClientTenant';
 import {
   describeTenantPromptProfileFailure,
   loadTenantPromptProfile,
@@ -740,7 +740,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ClientCom
   const supabase = await createAuthClient();
 
   if (!isAnon) {
-    const { data } = await resolveTenantId(userId!, supabase);
+    const { data } = await resolveClientTenant(supabase);
     resolvedTenantId = data;
   } else {
     const key = getTenantId(suppliedTenantId);

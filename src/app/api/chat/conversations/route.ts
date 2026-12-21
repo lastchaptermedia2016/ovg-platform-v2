@@ -2,6 +2,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getTenantBySlug } from '@/core/tenant/db';
 import { NextRequest, NextResponse } from 'next/server';
 import { getUserFromRequest } from '@/lib/auth/server';
+import { userCanAccessTenant, tenantForbiddenResponse } from '@/lib/auth/tenant-access';
 import { normalizeVisitorPhone, normalizeVisitorEmail } from '@/lib/ai/memory-service';
 
 function isUuid(value: string): boolean {
@@ -34,10 +35,17 @@ export async function GET(request: NextRequest) {
     }
 
     const { user } = await getUserFromRequest(request);
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized session' }, { status: 401 });
+    }
 
     const tenant = await getTenantBySlug(tenantId, supabaseAdmin);
     if (!tenant) {
       return NextResponse.json({ error: 'Unknown tenant' }, { status: 404 });
+    }
+
+    if (!(await userCanAccessTenant(user.id, tenant.id))) {
+      return tenantForbiddenResponse();
     }
 
     const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();

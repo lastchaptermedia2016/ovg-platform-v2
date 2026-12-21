@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedUser, createAuthClient } from '@/lib/auth/server';
-import { resolveTenantId } from '@/lib/resolveTenantId';
+import { resolveClientTenant } from '@/lib/client/resolveClientTenant';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { z } from 'zod';
 
@@ -28,7 +28,7 @@ export async function GET() {
     // STEP 2: Resolve the active tenant
     // ────────────────────────────────────────────────────────────
     const supabase = await createAuthClient();
-    const { data: tenantId, error: tenantError } = await resolveTenantId(userId, supabase);
+    const { data: tenantId, error: tenantError } = await resolveClientTenant(supabase);
     if (tenantError || !tenantId) {
       console.warn('[ClientKnowledge] No tenant resolved for user', userId, tenantError?.message);
       return NextResponse.json(
@@ -78,7 +78,7 @@ export async function POST(request: NextRequest) {
     // STEP 2: Resolve the active tenant
     // ────────────────────────────────────────────────────────────
     const supabase = await createAuthClient();
-    const { data: tenantId, error: tenantError } = await resolveTenantId(userId, supabase);
+    const { data: tenantId, error: tenantError } = await resolveClientTenant(supabase);
     if (tenantError || !tenantId) {
       console.warn('[ClientKnowledge] No tenant resolved for user', userId, tenantError?.message);
       return NextResponse.json(
@@ -157,7 +157,7 @@ export async function DELETE(request: NextRequest) {
     // STEP 2: Resolve the active tenant
     // ────────────────────────────────────────────────────────────
     const supabase = await createAuthClient();
-    const { data: tenantId, error: tenantError } = await resolveTenantId(userId, supabase);
+    const { data: tenantId, error: tenantError } = await resolveClientTenant(supabase);
     if (tenantError || !tenantId) {
       console.warn('[ClientKnowledge] No tenant resolved for user', userId, tenantError?.message);
       return NextResponse.json(

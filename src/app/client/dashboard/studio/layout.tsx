@@ -16,6 +16,7 @@ import {
   Puzzle,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { resolveClientTenant } from '@/lib/client/resolveClientTenant';
 import type { AuthContext } from '@/lib/actions/auth-middleware';
 
 interface NavItem {
@@ -99,32 +100,16 @@ function useClientAuthContext(): AuthContext | null {
       const user = userData.user;
       if (!user || cancelled) return;
 
-      let tenantId = '';
-      try {
-        const { data: link } = await supabase
-          .from('user_resellers')
-          .select('reseller_id')
-          .eq('user_id', user.id)
-          .maybeSingle();
-        const resellerId = link?.reseller_id ?? user.user_metadata?.reseller_id;
-        if (resellerId) {
-          const { data: tenant } = await supabase
-            .from('tenants')
-            .select('id')
-            .eq('reseller_id', resellerId)
-            .limit(1)
-            .maybeSingle();
-          tenantId = tenant?.id ?? '';
-        }
-      } catch {
-        tenantId = '';
-      }
+      // The tenant this login may open (its own, or the client a reseller
+      // staff member picked). Never trusts user_metadata.
+      const { data: resolvedTenantId } = await resolveClientTenant(supabase);
+      const tenantId = resolvedTenantId ?? '';
 
       if (!cancelled) {
         setAuthContext({
           userId: user.id,
           tenantId,
-          role: user.user_metadata?.role,
+          role: user.app_metadata?.role,
         });
       }
     })();

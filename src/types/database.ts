@@ -31,6 +31,10 @@ export const TenantSchema = z.object({
   preferred_voice: z.string().default("hannah"),
   system_prompt: z.string().nullable(),
   is_active: z.boolean().default(true),
+  /** The billing account that owns this tenant (account_members link clients to it). */
+  billing_account_id: z.string().uuid().nullable().optional(),
+  /** Website domains allowed to load this tenant's widget. */
+  allowed_domains: z.array(z.string()).optional(),
   created_at: z.string().optional(),
   updated_at: z.string().optional(),
 });
@@ -70,4 +74,49 @@ export interface ResellerRecord {
   stripe_onboarding_complete?: boolean | null; // BOOLEAN NULL, default false
   created_at?: string | null; // TIMESTAMPTZ NULL
   updated_at?: string | null; // TIMESTAMPTZ NULL
+}
+
+/** Roles allowed in user_resellers. That table holds reseller staff only. */
+export type ResellerStaffRole = 'admin' | 'manager' | 'viewer';
+
+/** Who pays for a tenant: the client directly, or their reseller. */
+export type BillingAccountKind = 'direct' | 'reseller_managed';
+
+export type BillingAccountStatus =
+  | 'unpaid'
+  | 'active'
+  | 'past_due'
+  | 'suspended'
+  | 'ending'
+  | 'ended'
+  | 'managed';
+
+/**
+ * billing_accounts row as signed-in users may read it. The payment provider
+ * fields (provider, provider_customer_id, provider_auth_code) are server-only
+ * and not selectable from the browser.
+ */
+export interface BillingAccountRecord {
+  id: string;
+  kind: BillingAccountKind;
+  name: string;
+  owner_user_id: string | null;
+  billing_email: string | null;
+  country_code: string | null;
+  currency: string | null;
+  status: BillingAccountStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export type AccountMemberRole = 'owner' | 'admin' | 'member';
+
+/** account_members row: links a login to a billing account (and its tenants). */
+export interface AccountMemberRecord {
+  id: string;
+  account_id: string;
+  user_id: string;
+  role: AccountMemberRole;
+  active_tenant_id: string | null;
+  created_at: string;
 }

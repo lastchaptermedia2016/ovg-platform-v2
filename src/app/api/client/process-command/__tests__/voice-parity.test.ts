@@ -17,7 +17,7 @@ import { POST } from '../route';
 // graph (the mock factory above replaces it for the route under test).
 import '@/lib/supabase/admin';
 import { getAuthenticatedUser, createAuthClient } from '@/lib/auth/server';
-import { resolveTenantId } from '@/lib/resolveTenantId';
+import { resolveClientTenant } from '@/lib/client/resolveClientTenant';
 import { getTenantKnowledgeContext } from '@/lib/reseller/tenant-knowledge-engine';
 import {
   getClientMemories,
@@ -55,8 +55,8 @@ vi.mock('@/lib/auth/server', () => ({
   createAuthClient: vi.fn(),
 }));
 
-vi.mock('@/lib/resolveTenantId', () => ({
-  resolveTenantId: vi.fn(),
+vi.mock('@/lib/client/resolveClientTenant', () => ({
+  resolveClientTenant: vi.fn(),
 }));
 
 vi.mock('@/lib/audit/platform-logger', () => ({
@@ -102,7 +102,7 @@ vi.mock('@/lib/supabase/admin', () => {
 
 const mockAuth = vi.mocked(getAuthenticatedUser);
 const mockCreateAuthClient = vi.mocked(createAuthClient);
-const mockResolveTenantId = vi.mocked(resolveTenantId);
+const mockResolveClientTenant = vi.mocked(resolveClientTenant);
 // Mock-registration references (no per-test overrides needed — the vi.mock
 // factories above already set the resolved values). Underscore-prefixed per
 // the repo's unused-vars convention.
@@ -133,7 +133,7 @@ beforeEach(() => {
   // Authenticated client so the full (non-anon) action surface is reachable.
   mockAuth.mockResolvedValue({ user: null, userId: 'client-user', email: 'client@example.com', error: null });
   mockCreateAuthClient.mockResolvedValue({ auth: { getUser: vi.fn() }, ...makeChain() } as never);
-  mockResolveTenantId.mockResolvedValue({ data: 'tenant-uuid-123', widget_config: null, error: null });
+  mockResolveClientTenant.mockResolvedValue({ data: 'tenant-uuid-123', widget_config: null, resellerId: 'reseller-uuid-1', resellerSlug: 'acme', access: 'member', error: null });
 });
 
 // ─────────────────────────────────────────────────────────────────────────

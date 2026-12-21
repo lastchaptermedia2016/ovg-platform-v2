@@ -171,6 +171,26 @@ jobs:
       - name: Run Schema Migrations Verification
         run: supabase db reset
 
+      # Proves one client can't read or change another client's data, that
+      # reseller staff still reach all their clients, and that a login is
+      # linked to its tenant only once the email is confirmed. The file runs in
+      # one transaction and rolls back, so it leaves no data behind.
+      - name: Run Client Isolation Tests
+        run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/client_isolation.test.sql
+
+      # When a database step fails, print the database server's own log. psql
+      # only sees "server closed the connection"; the server log names the
+      # signal and the exact statement that was running when it stopped.
+      - name: Show Database Log On Failure
+        if: failure()
+        run: |
+          db="$(docker ps -a --filter name=supabase_db_ --format '{{.Names}}' | head -n 1)"
+          if [ -z "$db" ]; then
+            echo "No Supabase database container found."
+            exit 0
+          fi
+          docker logs --tail 400 "$db" 2>&1
+
       - name: Execute Vitest Engine
         run: npm test
 
