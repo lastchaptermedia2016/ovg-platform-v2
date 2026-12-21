@@ -10,7 +10,7 @@ import SystemMicButton from '@/components/ui/zeeder/SystemMicButton';
 import { VoiceProvider } from '@/providers/voice-provider';
 import type { AuthContext } from '@/lib/actions/auth-middleware';
 import { createClient as createSupabaseClient } from '@/lib/supabase/client';
-import { resolveClientSlug } from '@/lib/db/resolve-client-slug';
+import { resolveClientTenant } from '@/lib/client/resolveClientTenant';
 
 type CommandIntent = 'list_capabilities' | 'view_status' | 'get_help' | 'show_analytics' | null;
 
@@ -31,15 +31,21 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
       console.log('[TRACE ClientLayout] Session:', session?.user?.id);
       console.log('[TRACE ClientLayout] User:', session?.user?.email);
       if (session?.user) {
-        const { data: slugResult, error } = await resolveClientSlug(session.user.id);
-        console.log('[TRACE ClientLayout] resolveClientSlug result:', { slugResult, error });
+        // One lookup decides the tenant and its reseller for this login: a
+        // client opens their own tenant, reseller staff the client they picked.
+        const resolved = await resolveClientTenant(supabase);
+        console.log('[TRACE ClientLayout] resolveClientTenant result:', {
+          tenantId: resolved.data,
+          resellerSlug: resolved.resellerSlug,
+          error: resolved.error,
+        });
 
-        if (error) {
-          console.error('[ClientLayout] Failed to resolve client slug:', error.message);
+        if (resolved.error) {
+          console.error('[ClientLayout] Failed to resolve client tenant:', resolved.error.message);
           return; // Exit early — clientProfile stays null, UI shows error state
         }
 
-        if (!slugResult) {
+        if (!resolved.resellerSlug) {
           console.error('[ClientLayout] Reseller slug is missing - cannot initialize client profile');
           return; // Exit early — clientProfile stays null, UI shows error state
         }
@@ -48,43 +54,17 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
           id: session.user.id,
           name: session.user.user_metadata?.name ?? session.user.email?.split('@')[0] ?? 'Client',
           email: session.user.email ?? '',
-          resellerSlug: slugResult,
+          resellerSlug: resolved.resellerSlug,
           lastLogin: session.user.last_sign_in_at ?? undefined,
         };
         console.log('[TRACE ClientLayout] Setting clientProfile:', profile);
         setClientProfile(profile);
 
-        let tenantId = '';
-        try {
-          const { data: userResellerData } = await supabase
-            .from('user_resellers')
-            .select('reseller_id, active_tenant_id')
-            .eq('user_id', session.user.id)
-            .maybeSingle();
-
-          if (userResellerData?.active_tenant_id) {
-            // Multi-tenant: use the explicitly selected active tenant
-            tenantId = userResellerData.active_tenant_id;
-          } else if (userResellerData?.reseller_id) {
-            // Fallback: use the first tenant for this reseller
-            const { data: tenantsData } = await supabase
-              .from('tenants')
-              .select('id')
-              .eq('reseller_id', userResellerData.reseller_id)
-              .order('created_at', { ascending: true });
-
-            if (tenantsData && tenantsData.length > 0) {
-              tenantId = tenantsData[0].id;
-            }
-          }
-        } catch {
-          tenantId = '';
-        }
-
         setAuthContext({
           userId: session.user.id,
-          tenantId,
-          role: session.user.user_metadata?.role,
+          tenantId: resolved.data ?? '',
+          // app_metadata only: users can edit their own user_metadata.
+          role: session.user.app_metadata?.role,
         });
       }
     });

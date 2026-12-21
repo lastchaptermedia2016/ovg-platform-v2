@@ -1,6 +1,7 @@
 'use server'
 
 import { createAuthClient, getAuthenticatedUser } from '@/lib/auth/server'
+import { userIsResellerStaff } from '@/lib/auth/tenant-access'
 import { createClient } from '@supabase/supabase-js'
 import { PLAN_TIER_COSTS, ADDON_COSTS } from '@/config/pricing'
 import type { ResellerRecord } from '@/types/database'
@@ -106,25 +107,16 @@ export async function provisionTenantPricing(input: ProvisionTenantPricingInput)
 
     const supabase = await createAuthClient()
 
-    // Double-lock ownership verification
-    const { data: ownership } = await supabase
-      .from('user_resellers')
+    // Only staff of the tenant's own reseller may set its plan and price.
+    // (A client may read their tenant, but never change what they pay.)
+    const { data: tenant } = await supabase
+      .from('tenants')
       .select('reseller_id')
-      .eq('user_id', userId)
+      .eq('id', input.tenantId)
       .maybeSingle()
 
-    let resellerId = ownership?.reseller_id ?? null
-
-    if (!resellerId) {
-      const { data: tenant } = await supabase
-        .from('tenants')
-        .select('reseller_id')
-        .eq('id', input.tenantId)
-        .single()
-      resellerId = tenant?.reseller_id ?? null
-    }
-
-    if (!resellerId) {
+    const resellerId: string | null = tenant?.reseller_id ?? null
+    if (!resellerId || !(await userIsResellerStaff(userId, resellerId))) {
       return { success: false, error: 'Forbidden - tenant access denied' }
     }
 

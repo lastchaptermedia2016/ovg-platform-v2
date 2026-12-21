@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { userIsResellerStaff } from "@/lib/auth/tenant-access";
 
 // ──────────────────────────────────────────────
 // GET — Fetch signal telemetry for a reseller
@@ -71,6 +72,13 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         { success: false, error: "Reseller not found" },
         { status: 404 },
+      );
+    }
+
+    if (!(await userIsResellerStaff(user.id, resellerId))) {
+      return NextResponse.json(
+        { success: false, error: "Forbidden: you are not staff of this reseller" },
+        { status: 403 },
       );
     }
 

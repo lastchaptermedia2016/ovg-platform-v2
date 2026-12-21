@@ -13,8 +13,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    // Role check: only admin users may proceed
-    const role = user.app_metadata?.role ?? user.user_metadata?.role;
+    // Role check: only admin users may proceed. app_metadata only: users can
+    // edit their own user_metadata.
+    const role = user.app_metadata?.role;
     if (role !== 'admin') {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }

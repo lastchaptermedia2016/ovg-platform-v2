@@ -48,10 +48,12 @@ export type AuthResult = { ok: true } | { ok: false; error: AuthError };
  * production and by an in-memory fake in tests.
  */
 export interface AuthDbClient {
-  /** Returns the reseller_id that owns the given tenant, or null if absent. */
-  getTenantResellerId(tenantId: string): Promise<string | null>;
-  /** Returns true if the user is linked to the given reseller. */
-  isUserInReseller(userId: string, resellerId: string): Promise<boolean>;
+  /**
+   * Returns true if the user may reach the tenant: a member of the tenant's
+   * billing account (the client) or staff of the tenant's reseller. This is
+   * the same rule the database policies enforce (public.can_access_tenant).
+   */
+  canAccessTenant(userId: string, tenantId: string): Promise<boolean>;
   /**
    * Returns the caller's role. Falls back to resolving via getUserRole when
    * the context does not specify one.
@@ -65,26 +67,13 @@ export interface AuthDbClient {
 
 export function createSupabaseAuthDbClient(client: SupabaseClient): AuthDbClient {
   return {
-    async getTenantResellerId(tenantId: string): Promise<string | null> {
-      const { data, error } = await client
-        .from('tenants')
-        .select('reseller_id')
-        .eq('id', tenantId)
-        .single();
-
-      if (error || !data?.reseller_id) return null;
-      return data.reseller_id as string;
-    },
-
-    async isUserInReseller(userId: string, resellerId: string): Promise<boolean> {
-      const { data } = await client
-        .from('user_resellers')
-        .select('reseller_id')
-        .eq('user_id', userId)
-        .eq('reseller_id', resellerId)
-        .maybeSingle();
-
-      return Boolean(data);
+    async canAccessTenant(userId: string, tenantId: string): Promise<boolean> {
+      if (!userId || !tenantId) return false;
+      // Evaluated for the signed-in session (auth.uid()), so a caller cannot
+      // check access on someone else's behalf.
+      const { data, error } = await client.rpc('can_access_tenant', { p_tenant: tenantId });
+      if (error) return false;
+      return data === true;
     },
 
     async resolveRole(context: AuthContext): Promise<UserRole> {
@@ -103,7 +92,7 @@ export function createSupabaseAuthDbClient(client: SupabaseClient): AuthDbClient
 export interface ActionPolicy {
   /** Roles permitted to execute the action. Empty/undefined means "any authenticated user". */
   allowedRoles?: UserRole[];
-  /** Whether the caller must own (via reseller) the target tenant. Defaults to true. */
+  /** Whether the caller must have access to the target tenant. Defaults to true. */
   requireTenantOwnership?: boolean;
 }
 
@@ -142,19 +131,8 @@ export const AuthMiddleware = {
 
     const requireOwnership = policy.requireTenantOwnership ?? true;
     if (requireOwnership) {
-      const resellerId = await db.getTenantResellerId(context.tenantId);
-      if (!resellerId) {
-        return {
-          ok: false,
-          error: {
-            code: 'TENANT_ACCESS_DENIED',
-            message: 'The requested tenant could not be found or is not assigned to a reseller.',
-          },
-        };
-      }
-
-      const owned = await db.isUserInReseller(context.userId, resellerId);
-      if (!owned) {
+      const allowed = await db.canAccessTenant(context.userId, context.tenantId);
+      if (!allowed) {
         return {
           ok: false,
           error: {

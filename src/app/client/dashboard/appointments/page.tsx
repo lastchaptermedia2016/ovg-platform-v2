@@ -12,7 +12,7 @@
 
 import { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { resolveTenantId } from '@/lib/resolveTenantId';
+import { resolveClientTenant } from '@/lib/client/resolveClientTenant';
 import { AppointmentsDashboard } from '@/components/appointments/AppointmentsDashboard';
 import { BackButton } from '@/components/ui/BackButton';
 
@@ -56,7 +56,7 @@ export default function AppointmentsPage() {
       }
       if (!accessToken) setAccessToken(data.session.access_token);
       if (!tenantId) {
-        const { data: resolved } = await resolveTenantId(data.session.user.id);
+        const { data: resolved } = await resolveClientTenant();
         if (resolved) setTenantId(resolved);
       }
     };

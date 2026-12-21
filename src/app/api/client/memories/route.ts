@@ -16,7 +16,7 @@
 
 import { NextResponse } from "next/server";
 import { createAuthClient } from "@/lib/auth/server";
-import { resolveTenantId } from "@/lib/resolveTenantId";
+import { resolveClientTenant } from "@/lib/client/resolveClientTenant";
 import { getClientMemories } from "@/lib/ai/memory-service";
 
 export const dynamic = "force-dynamic";
@@ -40,7 +40,7 @@ export async function GET() {
   const userId = user.id;
 
   try {
-    const { data: tenantId, error: tenantError } = await resolveTenantId(userId, supabase);
+    const { data: tenantId, error: tenantError } = await resolveClientTenant(supabase);
     if (tenantError || !tenantId) {
       return NextResponse.json({ memories: {}, hasMemory: false });
     }

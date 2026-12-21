@@ -18,7 +18,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Groq, { toFile } from 'groq-sdk';
 import { getAuthenticatedUser, createAuthClient } from '@/lib/auth/server';
-import { resolveTenantId } from '@/lib/resolveTenantId';
+import { resolveClientTenant } from '@/lib/client/resolveClientTenant';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { estimateWavDurationMs } from '@/lib/voice/transcoder';
 import { logVoiceSession } from '@/lib/voice/voice-logger';
@@ -206,7 +206,7 @@ export async function POST(req: NextRequest) {
 
   // ── Gate 3: Resolve tenant UUID server-authoritatively ─────────────
   const supabase = await createAuthClient();
-  const { data: tenantId, error: tenantError } = await resolveTenantId(userId, supabase);
+  const { data: tenantId, error: tenantError } = await resolveClientTenant(supabase);
   if (tenantError || !tenantId) {
     console.warn('[CLIENT-STT] No tenant resolved for user', userId, tenantError?.message);
     return NextResponse.json(

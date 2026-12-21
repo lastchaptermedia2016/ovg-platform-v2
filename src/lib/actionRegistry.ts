@@ -1,5 +1,6 @@
 import { createAuthClient } from '@/lib/auth/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { userIsResellerStaff } from '@/lib/auth/tenant-access';
 import { ClientWidgetStudioSchema, ClientWidgetStudio } from '@/lib/schemas/client-config.schema';
 import { ZodError, ZodIssue } from 'zod';
 
@@ -327,7 +328,12 @@ export async function dispatchUpdateStudioConfig(
   // with the tenant widget_config. This is fire-and-forget: tenant config
   // is the source of truth, so reseller sync failures must not block the
   // save or surface partialFailure to the client.
-  if (tenantRecord?.reseller_id) {
+  //
+  // Reseller branding is shared by every client of the reseller, so only the
+  // reseller's own staff may push to it. A client saving their own widget
+  // never changes the reseller's look.
+  const resellerId = tenantRecord?.reseller_id as string | undefined;
+  if (resellerId && (await userIsResellerStaff(ctx.userId, resellerId))) {
     void (async () => {
       try {
         let resellerTenantId: string | undefined;
@@ -335,7 +341,7 @@ export async function dispatchUpdateStudioConfig(
           const { data: resellerRecord } = await supabaseAdmin
             .from('resellers')
             .select('tenant_id')
-            .eq('id', tenantRecord.reseller_id)
+            .eq('id', resellerId)
             .single();
           resellerTenantId = resellerRecord?.tenant_id;
         } catch (lookupErr) {

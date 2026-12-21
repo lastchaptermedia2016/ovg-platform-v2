@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { resolveResellerId } from '@/lib/db/resolve-reseller';
+import { userIsResellerStaff } from '@/lib/auth/tenant-access';
 import { z } from 'zod';
 
 export const dynamic = 'force-dynamic';
@@ -34,6 +35,11 @@ export async function GET(
     
     // Resolve slug to UUID — Sequential lookup: try slug first, then tenant_id
     const supabase = await createClient();
+
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError || !user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
     let resolvedId = await resolveResellerId(supabase, resellerSlug);
 
     // Fallback to service-role client if user-session resolution fails
@@ -45,8 +51,13 @@ export async function GET(
       return NextResponse.json({ error: 'Reseller not found' }, { status: 404 });
     }
 
+    // The list below is read with the service role, so only this reseller's
+    // staff may ask for it.
+    if (!(await userIsResellerStaff(user.id, resolvedId))) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
     // Fetch all active clients for this reseller
-    // Skip user session - RLS returns empty array instead of error, blocking fallback
     const { data: clients, error: clientsError } = await supabaseAdmin
       .from('tenants')
       .select('id, name, category, is_active, branding_colors, custom_assets, created_at')

@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
+import { resolveClientTenant } from '@/lib/client/resolveClientTenant';
 import { motion } from 'framer-motion';
 
 // Production Excellence: Stable Neural Link Messages
@@ -71,6 +72,12 @@ export default function AuthPage() {
     };
   }, [currentGreeting, greetings]);
 
+  // A client login (no reseller staff link) opens its own client console.
+  const hasOwnClientTenant = useCallback(async (): Promise<boolean> => {
+    const { data: tenantId, access } = await resolveClientTenant(supabase);
+    return Boolean(tenantId) && access === 'member';
+  }, [supabase]);
+
   // Production Excellence: Active session guard — getUser + user_resellers
   useEffect(() => {
     const checkUser = async () => {
@@ -99,13 +106,15 @@ export default function AuthPage() {
 
       if (resellerSlug) {
         router.push(`/reseller/${resellerSlug}/clients`);
+      } else if (await hasOwnClientTenant()) {
+        router.push('/client/dashboard');
       } else {
         setError('Your account is not linked to a reseller. Please contact support.');
       }
     };
 
     checkUser();
-  }, [router, supabase]);
+  }, [router, supabase, hasOwnClientTenant]);
 
   const handleOAuthSignIn = async (provider: 'google' | 'apple') => {
     setIsLoading(true);
@@ -181,6 +190,8 @@ export default function AuthPage() {
 
         if (resellerSlug) {
           router.push(`/reseller/${resellerSlug}/clients`);
+        } else if (await hasOwnClientTenant()) {
+          router.push('/client/dashboard');
         } else {
           setError('Your account is not linked to a reseller. Please contact support.');
         }

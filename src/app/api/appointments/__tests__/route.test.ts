@@ -1,15 +1,17 @@
 // Deterministic suite for the appointments DELETE handler — verifies the
-// auth → tenant → user_resellers ownership chain and the id + tenant_id
+// auth → tenant → tenant access check chain and the id + tenant_id
 // double-scoped hard delete that keeps tenants isolated.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import { DELETE } from '../route';
 import { getUserFromRequest } from '@/lib/auth/server';
 import { getTenantBySlug } from '@/core/tenant/db';
+import { userCanAccessTenant } from '@/lib/auth/tenant-access';
 
 // Shared mutable state referenced by the hoisted supabaseAdmin mock factory.
 const mocks = vi.hoisted(() => ({
-  membership: { data: { reseller_id: 'reseller-1' } as unknown, error: null as unknown },
+  /** Result of the shared tenant access check (client or reseller staff). */
+  canAccess: true,
   deleteResult: {
     data: { id: '11111111-1111-1111-1111-111111111111' } as unknown,
     error: null as unknown,
@@ -30,12 +32,16 @@ vi.mock('@/lib/supabase/admin', () => {
       });
     }
     chain.maybeSingle = vi.fn().mockImplementation(() =>
-      Promise.resolve(table === 'user_resellers' ? mocks.membership : mocks.deleteResult),
+      Promise.resolve(mocks.deleteResult),
     );
     return chain;
   }
   return { supabaseAdmin: { from: vi.fn((table: string) => makeChain(table)) } };
 });
+
+vi.mock('@/lib/auth/tenant-access', () => ({
+  userCanAccessTenant: vi.fn(() => Promise.resolve(mocks.canAccess)),
+}));
 
 vi.mock('@/core/tenant/db', () => ({
   getTenantBySlug: vi.fn(),
@@ -79,7 +85,7 @@ function del(body: Record<string, unknown>) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.membership = { data: { reseller_id: 'reseller-1' }, error: null };
+  mocks.canAccess = true;
   mocks.deleteResult = {
     data: { id: '11111111-1111-1111-1111-111111111111' },
     error: null,
@@ -116,18 +122,16 @@ describe('DELETE /api/appointments', () => {
     expect(mocks.deleteFilters).toHaveLength(0);
   });
 
-  it('returns 403 when the user is not a member of the tenant reseller', async () => {
-    mocks.membership = { data: { reseller_id: 'other-reseller' }, error: null };
+  it('returns 403 when the user cannot access the tenant (another client)', async () => {
+    mocks.canAccess = false;
     const res = await del({ id: '11111111-1111-1111-1111-111111111111', tenantId: 'demo' });
     expect(res.status).toBe(403);
     expect(mocks.deleteFilters).toHaveLength(0);
   });
 
-  it('returns 403 when the user has no reseller membership at all', async () => {
-    mocks.membership = { data: null, error: null };
-    const res = await del({ id: '11111111-1111-1111-1111-111111111111', tenantId: 'demo' });
-    expect(res.status).toBe(403);
-    expect(mocks.deleteFilters).toHaveLength(0);
+  it('checks access for the signed-in user against the resolved tenant id', async () => {
+    await del({ id: '11111111-1111-1111-1111-111111111111', tenantId: 'demo' });
+    expect(vi.mocked(userCanAccessTenant)).toHaveBeenCalledWith('user-1', 'tenant-uuid-1');
   });
 
   it('scopes the delete by both id and tenant_id', async () => {

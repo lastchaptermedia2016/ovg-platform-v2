@@ -2,7 +2,7 @@
 
 import { createContext, useContext, ReactNode, useState, useCallback, useEffect } from 'react';
 import { createClient as createSupabaseClient } from '@/lib/supabase/client';
-import { resolveTenantId } from '@/lib/resolveTenantId';
+import { resolveClientTenant } from '@/lib/client/resolveClientTenant';
 import type { CanonicalBranding, CanonicalAIPersona, LayerConfig, CanonicalBackgroundSection, CanonicalWidgetConfig, SuggestedAction } from '@/lib/schemas/tenant-config.canonical';
 import { normalizeHexColor } from '@/lib/colors';
 import { gradientValue, parseGradient } from '@/lib/branding/gradient';
@@ -357,7 +357,7 @@ export function StudioDraftProvider({ children }: { children: ReactNode }) {
       .then(async ({ data }) => {
         const session = data.session;
         if (!session?.user) return;
-        const { data: tenantResult, error: tenantErr, widget_config } = await resolveTenantId(session.user.id);
+        const { data: tenantResult, error: tenantErr, widget_config } = await resolveClientTenant();
         if (tenantErr) {
           console.warn('[StudioDraft] Hydration skipped — tenant unresolved:', tenantErr.message);
           if (!cancelled) setTenantIdError(tenantErr.message);

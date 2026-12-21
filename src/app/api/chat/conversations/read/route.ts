@@ -2,6 +2,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getTenantBySlug } from '@/core/tenant/db';
 import { NextRequest, NextResponse } from 'next/server';
 import { getUserFromRequest } from '@/lib/auth/server';
+import { userCanAccessTenant, tenantForbiddenResponse } from '@/lib/auth/tenant-access';
 
 function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -31,6 +32,10 @@ export async function PATCH(request: NextRequest) {
     const tenant = await getTenantBySlug(tenantId, supabaseAdmin);
     if (!tenant) {
       return NextResponse.json({ error: 'Unknown tenant' }, { status: 404 });
+    }
+
+    if (!(await userCanAccessTenant(user.id, tenant.id))) {
+      return tenantForbiddenResponse();
     }
 
     const { data: existing, error: fetchError } = await supabaseAdmin

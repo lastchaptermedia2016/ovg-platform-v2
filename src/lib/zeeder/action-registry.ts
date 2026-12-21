@@ -151,7 +151,7 @@ export const zeederActionRegistry = new Map<ZeederActionId, ZeederActionEntry>([
         }
 
         // ── Wire to real BrandingStudio logic via update-studio-config API ──
-        const { resolveTenantId } = await import('@/lib/resolveTenantId');
+        const { resolveClientTenant } = await import('@/lib/client/resolveClientTenant');
         const { translateVoicePayloadToStudioConfig } = await import('@/lib/translateVoicePayloadToStudioConfig');
 
         // Get current user from browser-safe supabase client
@@ -165,7 +165,7 @@ export const zeederActionRegistry = new Map<ZeederActionId, ZeederActionEntry>([
           };
         }
 
-        const tenantResult = await resolveTenantId(user.id);
+        const tenantResult = await resolveClientTenant(supabase);
         if (tenantResult.error || !tenantResult.data) {
           return {
             success: false,

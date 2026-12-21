@@ -11,6 +11,7 @@ import type { Client } from '@/types';
 import { useHannah } from '@/contexts/HannahContext';
 import type { CommandCapability } from '@/core/ai/system-capabilities';
 import { createClient } from '@/lib/supabase/client';
+import { setActiveClientTenant } from '@/lib/client/resolveClientTenant';
 
 interface TenantRecord {
   id: string;
@@ -248,15 +249,11 @@ export default function ResellerBrandingPage() {
   useEffect(() => {
     if (!selectedClientId) return;
 
-    const supabase = createClient();
+    // The database checks that this login may open the client before it
+    // remembers it (user_resellers is read-only from the browser).
     const persistActiveTenant = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-
-      await supabase
-        .from('user_resellers')
-        .update({ active_tenant_id: selectedClientId })
-        .eq('user_id', user.id);
+      const { error: persistError } = await setActiveClientTenant(selectedClientId, createClient());
+      if (persistError) throw persistError;
     };
 
     persistActiveTenant().catch((err) => {

@@ -1,5 +1,5 @@
 import { createAuthClient } from '@/lib/auth/server';
-import { resolveTenantId } from '@/lib/resolveTenantId';
+import { resolveClientTenant } from '@/lib/client/resolveClientTenant';
 import { dispatchUpdateStudioConfig } from '@/lib/actionRegistry';
 import {
   ClientIntegrationsSchema,
@@ -30,7 +30,7 @@ export async function getIntegrationsForUser(
   supabase = createAuthClient()
 ): Promise<IntegrationsReadResult> {
   const client = await (supabase instanceof Promise ? supabase : Promise.resolve(supabase));
-  const { data: tenantId, error: tenantErr, widget_config } = await resolveTenantId(userId, client);
+  const { data: tenantId, error: tenantErr, widget_config } = await resolveClientTenant(client);
   if (tenantErr || !tenantId) {
     return { integrations: {} };
   }
@@ -58,7 +58,7 @@ export async function saveIntegrationForUser(
   config: ClientIntegrationConfig
 ): Promise<IntegrationsWriteResult> {
   const client = await createAuthClient();
-  const { data: tenantId, error: tenantErr, widget_config } = await resolveTenantId(userId, client);
+  const { data: tenantId, error: tenantErr, widget_config } = await resolveClientTenant(client);
   if (tenantErr || !tenantId) {
     throw new Error(tenantErr?.message ?? 'No tenant association found');
   }

@@ -5,8 +5,8 @@
  *
  * Serves and manages `tenant_appointments` LEAD rows captured by the public
  * AI chat widget. All reads and writes are scoped to the authenticated user's
- * tenant via the canonical `user_resellers` join (consistent with the RLS
- * pattern used across this repo).
+ * tenant via userCanAccessTenant: the client who owns the tenant, or staff of
+ * its reseller (the same rule the RLS policies use).
  *
  * GET  /api/appointments?tenantId=...   — paginated list of appointment rows
  * PATCH /api/appointments               — update status of a single row
@@ -14,6 +14,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { userCanAccessTenant } from '@/lib/auth/tenant-access';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getTenantBySlug } from '@/core/tenant/db';
 import { getUserFromRequest } from '@/lib/auth/server';
@@ -104,14 +105,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Unknown tenant' }, { status: 404 });
     }
 
-    // Verify the authenticated user belongs to this tenant's reseller
-    const { data: membership } = await supabaseAdmin
-      .from('user_resellers')
-      .select('reseller_id')
-      .eq('user_id', user.id)
-      .maybeSingle();
-
-    if (!membership || membership.reseller_id !== tenant.reseller_id) {
+    // The client who owns this tenant, or staff of its reseller.
+    if (!(await userCanAccessTenant(user.id, tenant.id))) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
@@ -169,14 +164,8 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'Unknown tenant' }, { status: 404 });
     }
 
-    // Verify ownership before mutating
-    const { data: membership } = await supabaseAdmin
-      .from('user_resellers')
-      .select('reseller_id')
-      .eq('user_id', user.id)
-      .maybeSingle();
-
-    if (!membership || membership.reseller_id !== tenant.reseller_id) {
+    // The client who owns this tenant, or staff of its reseller.
+    if (!(await userCanAccessTenant(user.id, tenant.id))) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
@@ -238,14 +227,8 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: 'Unknown tenant' }, { status: 404 });
     }
 
-    // Verify ownership before mutating
-    const { data: membership } = await supabaseAdmin
-      .from('user_resellers')
-      .select('reseller_id')
-      .eq('user_id', user.id)
-      .maybeSingle();
-
-    if (!membership || membership.reseller_id !== tenant.reseller_id) {
+    // The client who owns this tenant, or staff of its reseller.
+    if (!(await userCanAccessTenant(user.id, tenant.id))) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
