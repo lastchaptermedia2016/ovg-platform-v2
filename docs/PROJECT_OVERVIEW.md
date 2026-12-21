@@ -212,8 +212,8 @@ auth posture each generally follows (the two-step perimeter is `getAuthenticated
 | Reseller | `/api/reseller/*`, `/api/resellers/*` | Tenant provisioning, signals, tenant knowledge, branding, assets | Authenticated + slug ownership |
 | Tenant config | `/api/tenants/*` | Config, pricing, AI engine, integration suite updates | Authenticated + `validateTenantOwnership` |
 | Chat / Live | `/api/chat/*` | Conversations, messages, mute, read state, voice | Authenticated for reads; service-role for state |
+| Shared voice and chat | `/api/ai/speech`, `/api/ai/stt`, `/api/chat/voice`, `/api/chat/send-anon` | TTS, STT, voice chat, visitor message capture | Session (per-user limit) or active `tenantId` + per-IP and per-tenant limit; size caps in `src/lib/security/public-ai-limits.ts` |
 | Auth | `/api/auth/*` | SSR callback, reseller-slug update | Public (registration expected) |
-| Payments | `/api/paystack/initialize` | Revenue-share payment init | Authenticated |
 | Integrations | `/api/integrations`, `/api/integrations/booking-bridge` | Integration suites, booking bridge | Authenticated |
 | Admin | `/api/admin/cleanup-tenants` | Tenant cleanup | Service role |
 
@@ -283,8 +283,10 @@ the widget loader even whitelists `ElevenLabs` asset paths in `middleware.ts`.
 ### 3.4 Payments
 
 **Paystack** is the payment rail for reseller revenue-share. `src/core/billing/paystack.ts`
-and `/api/paystack/initialize` implement the init flow; plan tiers (Standard, Premium,
-Enterprise) gate feature access.
+holds the transaction init and verify helpers; plan tiers (Standard, Premium,
+Enterprise) gate feature access. The former `/api/paystack/initialize` route was
+retired: it had no callers, no login, and took the amount from the browser. A
+server-priced checkout replaces it in a later billing phase.
 
 ### 3.5 Hosting & Configuration
 

@@ -2,6 +2,11 @@ import Groq, { toFile } from "groq-sdk";
 import { resolveVoiceConfig } from '@/lib/ai/voice-config-resolver';
 
 import { sttVocabularyPrompt } from '@/lib/ai/stt-vocabulary';
+import { gateAiRoute } from '@/lib/security/ai-route-gate';
+import {
+  AUDIO_UPLOAD_MAX_BYTES,
+  MULTIPART_OVERHEAD_BYTES,
+} from '@/lib/security/public-ai-limits';
 
 export const dynamic = 'force-dynamic';
 
@@ -64,6 +69,15 @@ export async function POST(req: Request) {
     );
   }
 
+  // Refuse an oversized upload by its declared length before buffering it.
+  const declaredLength = Number(req.headers.get('content-length'));
+  if (
+    Number.isFinite(declaredLength) &&
+    declaredLength > AUDIO_UPLOAD_MAX_BYTES + MULTIPART_OVERHEAD_BYTES
+  ) {
+    return jsonResponse({ error: 'Audio upload is too large' }, 400);
+  }
+
   let formData: FormData;
   try {
     formData = await req.formData();
@@ -73,7 +87,8 @@ export async function POST(req: Request) {
     return jsonResponse({ error: `Malformed audio upload: ${message}` }, 400);
   }
 
-  const file = formData.get("file") as File;
+  const rawFile = formData.get("file");
+  const file = rawFile instanceof File ? rawFile : null;
   const rawTenantId = formData.get("tenantId");
   const tenantId = typeof rawTenantId === "string" && rawTenantId.length > 0 ? rawTenantId : null;
 
@@ -86,6 +101,11 @@ export async function POST(req: Request) {
   if (!file) {
     console.error('[STT] ❌ No file received in form payload');
     return jsonResponse({ error: 'No audio file received' }, 400);
+  }
+
+  if (file.size > AUDIO_UPLOAD_MAX_BYTES) {
+    console.warn('[STT] ⚠️ Oversized recording rejected:', { size: file.size });
+    return jsonResponse({ error: 'Audio upload is too large' }, 400);
   }
 
   if (file.size < 12000) {
@@ -103,13 +123,24 @@ export async function POST(req: Request) {
     );
   }
 
+  const gate = await gateAiRoute(req, { scope: 'stt', tenantIdentifier: tenantId });
+  if (!gate.ok) {
+    return jsonResponse({ error: gate.error }, gate.status);
+  }
+
   const rawResellerSlug = formData.get("resellerSlug");
   const resellerSlug = typeof rawResellerSlug === "string" && rawResellerSlug.length > 0 ? rawResellerSlug : null;
 
-  const resolved = await resolveVoiceConfig({
-    tenantId: tenantId || undefined,
-    resellerSlug: resellerSlug || undefined,
-  });
+  // Anonymous callers are scoped to the tenant the gate resolved (internal id);
+  // signed-in callers keep the tenant and reseller they named, as before.
+  const resolved = await resolveVoiceConfig(
+    gate.caller.kind === 'anon'
+      ? { tenantId: gate.caller.tenant.id }
+      : {
+          tenantId: tenantId || undefined,
+          resellerSlug: resellerSlug || undefined,
+        },
+  );
 
   const groqApiKey = resolved.apiKey || process.env.GROQ_API_KEY;
 

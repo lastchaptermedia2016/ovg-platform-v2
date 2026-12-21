@@ -1,12 +1,17 @@
 import Groq from "groq-sdk";
+import { z } from "zod";
 import { resolveVoiceConfig } from '@/lib/ai/voice-config-resolver';
 import { getTtsCache, getTtsCacheKey, setTtsCache } from '@/lib/ai/tts-cache';
 import { repairWavHeader } from '@/lib/ai/wav-header';
+import { gateAiRoute } from '@/lib/security/ai-route-gate';
+import { SPEECH_TEXT_MAX_CHARS } from '@/lib/security/public-ai-limits';
 
 export const dynamic = "force-dynamic"; // Prevents build-time API key errors
 
 // ──────────────────────────── CORS ─────────────────────────────────────────
-// Public TTS endpoint consumed by cross-origin widget embeds.
+// TTS endpoint consumed by the consoles and by cross-origin widget embeds.
+// CORS is not the security boundary: gateAiRoute (session, or active tenant
+// plus rate limit) is. See src/lib/security/ai-route-gate.ts.
 const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
@@ -64,15 +69,27 @@ function normalizeModel(model?: string): string {
   return TTS_MODEL;
 }
 
-interface SpeechInput {
-  text?: string;
-  voice?: string;
-  model?: string;
-  resellerSlug?: string;
-  tenantId?: string;
-  provider?: string;
-  metadata?: { resellerSlug?: string; [key: string]: unknown };
-}
+/** Optional string field; callers sometimes send null for "not set". */
+const optionalString = z
+  .string()
+  .nullish()
+  .transform((value) => value ?? undefined);
+
+const SpeechInputSchema = z.object({
+  text: optionalString,
+  voice: optionalString,
+  model: optionalString,
+  resellerSlug: optionalString,
+  tenantId: optionalString,
+  provider: optionalString,
+  metadata: z
+    .object({ resellerSlug: optionalString })
+    .passthrough()
+    .nullish()
+    .transform((value) => value ?? undefined),
+});
+
+type SpeechInput = z.infer<typeof SpeechInputSchema>;
 
 /**
  * Single source of truth for TTS across every surface (Client / Zeeder and
@@ -168,21 +185,62 @@ async function generateSpeech(input: SpeechInput): Promise<Response> {
   }
 }
 
+/**
+ * Validate, then gate, then synthesise. Size is checked before the gate so an
+ * oversized body costs no database round trip. Anonymous callers are scoped to
+ * the tenant the gate resolved: its internal id drives the voice config and
+ * any caller-supplied reseller slug is ignored.
+ */
+async function guardedSpeech(request: Request, input: SpeechInput): Promise<Response> {
+  const text = input.text?.trim();
+  if (!text) {
+    return corsResponse({ error: "Text is required" }, 400);
+  }
+  if (text.length > SPEECH_TEXT_MAX_CHARS) {
+    return corsResponse(
+      { error: `Text must be ${SPEECH_TEXT_MAX_CHARS} characters or fewer` },
+      400,
+    );
+  }
+
+  const gate = await gateAiRoute(request, { scope: 'tts', tenantIdentifier: input.tenantId });
+  if (!gate.ok) {
+    return corsResponse({ error: gate.error }, gate.status);
+  }
+
+  const scopedInput: SpeechInput =
+    gate.caller.kind === 'anon'
+      ? {
+          text,
+          voice: input.voice,
+          model: input.model,
+          provider: input.provider,
+          tenantId: gate.caller.tenant.id,
+        }
+      : { ...input, text };
+
+  const response = await generateSpeech(scopedInput);
+  const headers = new Headers(response.headers);
+  headers.set('Access-Control-Allow-Origin', '*');
+  return new Response(response.body, { status: response.status, headers });
+}
+
 export async function OPTIONS(): Promise<Response> {
   return new Response(null, { status: 204, headers: CORS_HEADERS });
 }
 
 export async function POST(req: Request) {
-  let input: SpeechInput = {};
+  let raw: unknown;
   try {
-    input = (await req.json()) as SpeechInput;
+    raw = await req.json();
   } catch {
     return corsResponse({ error: "Invalid JSON body" }, 400);
   }
-  const response = await generateSpeech(input);
-  const headers = new Headers(response.headers);
-  headers.set('Access-Control-Allow-Origin', '*');
-  return new Response(response.body, { status: response.status, headers });
+  const parsed = SpeechInputSchema.safeParse(raw);
+  if (!parsed.success) {
+    return corsResponse({ error: "Invalid request body" }, 400);
+  }
+  return guardedSpeech(req, parsed.data);
 }
 
 export async function GET(req: Request) {
@@ -194,8 +252,5 @@ export async function GET(req: Request) {
     resellerSlug: url.searchParams.get("resellerSlug") ?? undefined,
     tenantId: url.searchParams.get("tenantId") ?? undefined,
   };
-  const response = await generateSpeech(input);
-  const headers = new Headers(response.headers);
-  headers.set('Access-Control-Allow-Origin', '*');
-  return new Response(response.body, { status: response.status, headers });
+  return guardedSpeech(req, input);
 }

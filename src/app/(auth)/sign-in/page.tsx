@@ -1,25 +1,17 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
-const TEST_CREDENTIALS = {
-  email: "test-reseller@acme-corp.com",
-  password: "TestPass123!",
-};
-
-const isDevelopment = process.env.NODE_ENV === "development";
-
 export default function SignInPage() {
   const router = useRouter();
-  const [email, setEmail] = useState(isDevelopment ? TEST_CREDENTIALS.email : "");
-  const [password, setPassword] = useState(isDevelopment ? TEST_CREDENTIALS.password : "");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const autoLoginFired = useRef(false);
 
-  const handleSignIn = useCallback(async (emailToUse: string, passwordToUse: string) => {
+  const handleSignIn = async (emailToUse: string, passwordToUse: string) => {
     setIsLoading(true);
     setError(null);
 
@@ -30,49 +22,21 @@ export default function SignInPage() {
         password: passwordToUse,
       });
 
-      if (signInError) {
-        if (isDevelopment && signInError.message.includes("Invalid login credentials")) {
-          const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
-            email: emailToUse,
-            password: passwordToUse,
-            options: {
-              data: {
-                reseller_slug: "acme-corp",
-                role: "reseller",
-              },
-            },
-          });
+      if (signInError) throw signInError;
 
-          if (signUpError) throw signUpError;
-
-          if (signUpData.user) {
-            router.push(`/reseller/acme-corp`);
-            return;
-          }
-        }
-        throw signInError;
+      const resellerSlug: unknown = data.user?.user_metadata?.reseller_slug;
+      if (typeof resellerSlug !== "string" || !resellerSlug) {
+        // Never guess a reseller: an account without one has nowhere to land.
+        await supabase.auth.signOut();
+        throw new Error("This account is not linked to a reseller yet.");
       }
-
-      if (data.user) {
-        const resellerSlug = data.user.user_metadata?.reseller_slug || "acme-corp";
-        router.push(`/reseller/${resellerSlug}`);
-      }
+      router.push(`/reseller/${encodeURIComponent(resellerSlug)}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to sign in");
     } finally {
       setIsLoading(false);
     }
-  }, [router]);
-
-  useEffect(() => {
-    if (isDevelopment && !autoLoginFired.current) {
-      autoLoginFired.current = true;
-      const timer = setTimeout(() => {
-        handleSignIn(TEST_CREDENTIALS.email, TEST_CREDENTIALS.password);
-      }, 500);
-      return () => clearTimeout(timer);
-    }
-  }, [handleSignIn]);
+  };
 
   const onSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -85,11 +49,6 @@ export default function SignInPage() {
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold text-gray-900">Reseller Sign In</h1>
           <p className="text-gray-500 mt-2">Access your white-label dashboard</p>
-          {isDevelopment && (
-            <p className="text-xs text-green-600 mt-2">
-              ⚡ Development mode: Auto-login enabled
-            </p>
-          )}
         </div>
 
         <form onSubmit={onSubmit} className="space-y-6">
@@ -103,7 +62,7 @@ export default function SignInPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
-              placeholder="test-reseller@acme-corp.com"
+              placeholder="you@company.com"
               required
             />
           </div>
@@ -144,10 +103,6 @@ export default function SignInPage() {
             )}
           </button>
         </form>
-
-        <div className="mt-6 text-center">
-          <p className="text-sm text-gray-500">Test Account: {TEST_CREDENTIALS.email}</p>
-        </div>
       </div>
     </div>
   );

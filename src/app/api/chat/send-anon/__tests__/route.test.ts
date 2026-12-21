@@ -26,7 +26,16 @@ vi.mock('@/lib/supabase/admin', () => {
 });
 
 vi.mock('@/core/tenant/db', () => ({
-  getTenantBySlug: vi.fn().mockResolvedValue({ id: 'tenant-internal', tenant_id: 'demo' }),
+  getTenantBySlug: vi.fn().mockResolvedValue({ id: 'tenant-internal', tenant_id: 'demo', is_active: true }),
+}));
+
+// Access gate dependencies: an anonymous visitor within limits.
+vi.mock('@/lib/auth/server', () => ({
+  getAuthenticatedUser: vi.fn().mockResolvedValue({ user: null, userId: null, email: null, error: null }),
+}));
+vi.mock('@/lib/rate-limit/tenant-rate-limit', () => ({
+  isAnonRateLimited: vi.fn().mockResolvedValue({ limited: false }),
+  isUserRateLimited: vi.fn().mockResolvedValue({ limited: false }),
 }));
 
 function post(body: Record<string, unknown>) {

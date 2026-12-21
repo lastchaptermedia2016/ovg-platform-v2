@@ -376,10 +376,12 @@ const ChatWidget = ({
       console.log('[ChatWidget-TTS] Fetching speech for:', speechText.substring(0, 60));
       const controller = new AbortController();
       ttsAbortRef.current = controller;
+      // tenantId lets /api/ai/speech admit an anonymous visitor (active
+      // tenant + rate limit); a signed-in console user is admitted by session.
       const ttsResponse = await fetch('/api/ai/speech', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: speechText, voice: 'hannah' }),
+        body: JSON.stringify({ text: speechText, voice: 'hannah', tenantId }),
         signal: controller.signal,
       });
       if (generation !== ttsGenerationRef.current) {
@@ -459,7 +461,7 @@ const ChatWidget = ({
         console.error('[ChatWidget-TTS] Playback failed:', err);
       }
     }
-  }, [voiceEnabled, teardownTtsAudio]);
+  }, [voiceEnabled, teardownTtsAudio, tenantId]);
 
   useEffect(() => { playTtsRef.current = playTts; }, [playTts]);
 
