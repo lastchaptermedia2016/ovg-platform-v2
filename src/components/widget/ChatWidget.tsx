@@ -219,17 +219,6 @@ const ChatWidget = ({
   const lastSubmitRef = useRef<{ text: string; time: number } | null>(null);
   const optimisticIdsRef = useRef<Set<string>>(new Set());
   const fetchedRef = useRef(false);
-  // ── Visitor lead-sync guard ──────────────────────────────────────────
-  // The anonymous recognition effect below POSTs to /api/client/visitor-memories
-  // (which upserts a tenant_appointments LEAD) every time `messages` changes.
-  // Without a guard, a single contact message triggers one POST per render
-  // (optimistic set + capture response + AI reply), and a rapid name→phone
-  // follow-up races the in-flight send-anon upsert. Track the last synced
-  // phone per tenant so redundant background POSTs for the same contact are
-  // skipped; the authoritative send-anon capture still runs on every send.
-  // Never call setState synchronously in an effect body — refs only here.
-  const syncedVisitorContactRef = useRef<{ tenantId: string; contact: string } | null>(null);
-
   // ── Cognitive Memory (relational recognition) state ─────────────
   // Fetched from the client-safe /api/client/memories endpoint so the widget
   // can surface a subtle "Recognized User" pill when the concierge has prior
@@ -1101,62 +1090,6 @@ const ChatWidget = ({
       cancelled = true;
     };
   }, [preview]);
-
-  // Silent anonymous visitor recognition fallback: if the authenticated
-  // /api/client/memories endpoint is unavailable (anon visitor), inspect the
-  // latest user message for phone/email and query visitor_memories. Skipped in
-  // Studio preview and silent on any failure.
-  useEffect(() => {
-    if (preview) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const latestUserMsg = [...messages].reverse().find(m => m.role === 'user');
-        if (!latestUserMsg) return;
-
-        const phoneMatch = latestUserMsg.text.match(/\+?\d[\d ()-]{6,19}\d/);
-        const emailMatch = latestUserMsg.text.match(/[^\s]+@[^\s]+\.[^\s]+/);
-        if (!phoneMatch && !emailMatch) return;
-
-        // Skip redundant background syncs for an already-synced contact. The
-        // effect re-runs on every `messages` change, but re-POSTing the same
-        // phone only races the authoritative send-anon upsert. A new phone or
-        // tenant always syncs.
-        const contactKey = `${phoneMatch ? phoneMatch[0].replace(/\D/g, '') : ''}|${emailMatch ? emailMatch[0].trim().toLowerCase() : ''}`;
-        const lastSynced = syncedVisitorContactRef.current;
-        if (lastSynced && lastSynced.tenantId === tenantId && lastSynced.contact === contactKey) return;
-        syncedVisitorContactRef.current = { tenantId, contact: contactKey };
-
-        const visitorRes = await fetch("/api/client/visitor-memories", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            phone: phoneMatch ? phoneMatch[0] : undefined,
-            email: emailMatch ? emailMatch[0] : undefined,
-            tenantId,
-          }),
-        });
-
-        if (!visitorRes.ok) return;
-        const visitorData = (await visitorRes.json()) as Record<string, string>;
-        if (cancelled) return;
-        const memories = Object.fromEntries(
-          Object.entries(visitorData).filter(
-            ([, v]) => v && v !== 'Unknown' && v !== 'None recorded',
-          ),
-        );
-        if (Object.keys(memories).length > 0) {
-          setClientMemories(memories);
-          setHasClientMemory(true);
-        }
-      } catch {
-        /* non-fatal: no recognition pill */
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [preview, messages, tenantId]);
 
   // Poll server for new messages and mute state.
   useEffect(() => {
