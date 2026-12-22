@@ -12,6 +12,7 @@ import { useVoiceCommand } from '@/hooks/use-voice-command';
 import { useResilientVoice } from '@/hooks/use-resilient-voice';
 import { CaptionsHUD } from '@/components/voice/CaptionsHUD';
 import LiveTelemetryFeed from '@/components/dashboard/LiveTelemetryFeed';
+import { ClientLoginsPanel } from '@/components/reseller/ClientLoginsPanel';
 import { formatCurrency } from '@/utils/formatters';
 import { SYSTEM_CAPABILITIES } from '@/core/ai/system-capabilities';
 import { useHannah } from "@/contexts/HannahContext";
@@ -908,6 +909,9 @@ export default function ClientsPage() {
           <div className="w-full px-4 mt-8 mb-4">
             <div className="max-w-6xl mx-auto">
               <LiveTelemetryFeed tenantId={selectedTenantId} clientName={selectedClientName} />
+              <div className="mt-4">
+                <ClientLoginsPanel key={selectedTenantId} tenantId={selectedTenantId} clientName={selectedClientName} />
+              </div>
             </div>
           </div>
         )}
