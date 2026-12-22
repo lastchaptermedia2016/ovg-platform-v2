@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 import type {
   AppointmentSlot,
   BookingReservation,
@@ -133,8 +134,10 @@ export class InternalSupabaseBookingProvider implements IBookingProvider {
     phone: string,
   ): Promise<BookingReservation> {
     const resolvedTenantId = await this.resolveTenantId(tenantId);
-    const supabase = await createClient();
-    const { data, error } = await supabase.rpc('reserve_booking_slot', {
+    // reserve_booking_slot is server-only: it books into any tenant's slots and
+    // trusts its caller, so the database lets only the service role run it.
+    // The booking-bridge route authorizes the tenant before it gets here.
+    const { data, error } = await supabaseAdmin.rpc('reserve_booking_slot', {
       p_tenant_id: resolvedTenantId,
       p_slot_id: slotId.trim(),
       p_client_name: name.trim(),

@@ -197,7 +197,10 @@ export async function POST(
     // ================================================================
     // COMMIT LAYER: Atomic RPC with optimistic concurrency control
     // ================================================================
-    const { data: rpcResult, error: rpcError } = await supabase.rpc(
+    // sync_reseller_branding is server-only: it writes any reseller's row and
+    // trusts its caller, so the database lets only the service role run it.
+    // The two security layers above are the check in front of it.
+    const { data: rpcResult, error: rpcError } = await supabaseAdmin.rpc(
       'sync_reseller_branding',
       {
         p_tenant_id: reseller.tenant_id, // Use verified UUID for RPC
