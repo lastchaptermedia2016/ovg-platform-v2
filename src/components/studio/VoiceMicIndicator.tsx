@@ -2,9 +2,10 @@
 
 import { useCallback, useState } from 'react';
 import { useVoiceState, useVoiceControls } from '@/providers/voice-provider';
+import { assistantName } from '@/config/platform-brand';
 
 const STATUS_LABEL: Record<string, string> = {
-  idle: 'Zeeder ready',
+  idle: `${assistantName()} ready`,
   listening: 'Listening…',
   processing: 'Processing…',
   speaking: 'Speaking…',

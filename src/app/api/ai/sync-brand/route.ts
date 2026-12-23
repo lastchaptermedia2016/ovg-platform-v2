@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import Groq from 'groq-sdk';
 import { createClient } from '@/lib/supabase/server';
 import { gateSignedInAiRoute } from '@/lib/security/ai-route-gate';
+import { brandName } from '@/config/platform-brand';
 
 export const dynamic = 'force-dynamic';
 
@@ -63,7 +64,7 @@ export async function POST(request: NextRequest) {
     }
 
     // AI Prompt to analyze brand from website
-    const SYSTEM_PROMPT = `You are a Brand Analysis AI for the OVG Platform Branding Studio.
+    const SYSTEM_PROMPT = `You are a Brand Analysis AI for the ${brandName()} Branding Studio.
 
 Your task is to analyze a website URL and extract brand elements for a chat widget header/footer customization.
 

@@ -9,6 +9,7 @@ import { DiagnosticPanel } from './DiagnosticPanel';
 import { ClientCard } from './ClientCard';
 import { UniversalCommandModal } from './modals/UniversalCommandModal';
 import { TenantPricingModal } from './TenantPricingModal';
+import { brandName } from '@/config/platform-brand';
 
 // Removed unused imports: getIndustryProfile, getIndustryFeatureLabel, AddClientModal, formatCurrency, checkClientStatus
 // Capability Map: Dynamic industry-to-action permissions
@@ -803,7 +804,7 @@ export function ClientsGridInternal({
 
       {/* Grid */}
       {(() => {
-        // Pierre AI themed skeleton loader for session loading
+        // Platform-branded skeleton loader for session loading
         if (sessionLoading) {
           return (
             <div className="backdrop-blur-xl bg-white/[0.02] border border-white/10 rounded-lg p-12 text-center">
@@ -813,8 +814,8 @@ export function ClientsGridInternal({
                   <span className="relative inline-flex rounded-full h-8 w-8 bg-cyan-500"></span>
                 </div>
               </div>
-              <div className="text-xs text-cyan-300 tracking-widest font-mono mb-2">
-                POWERED BY PIERRE AI
+              <div className="text-xs text-cyan-300 tracking-widest font-mono mb-2 uppercase">
+                POWERED BY {brandName()}
               </div>
               <div className="text-xs text-white/40 tracking-[0.2em] uppercase">
                 Initializing secure vault...
@@ -874,10 +875,10 @@ export function ClientsGridInternal({
         if (visibleClients.length === 0) {
           return (
             <div className="backdrop-blur-xl bg-white/[0.02] border border-white/10 rounded-lg p-12 text-center">
-              {/* ZEEDER AI Branding */}
+              {/* Platform branding */}
               <div className="mb-6">
                 <div className="px-8 py-3 bg-gradient-to-br from-cyan-400 to-blue-600 rounded-full mx-auto flex items-center justify-center shadow-lg shadow-cyan-400/50 max-w-xs">
-                  <span className="text-white font-bold tracking-widest text-sm">ZEEDER AI</span>
+                  <span className="text-white font-bold tracking-widest text-sm uppercase">{brandName()}</span>
                 </div>
               </div>
               
@@ -911,7 +912,7 @@ export function ClientsGridInternal({
               
               {/* Subtle hint */}
               <div className="mt-6 text-xs text-white/10 tracking-[0.15em] uppercase">
-                Powered by ZEEDER AI Intelligence
+                Powered by {brandName()}
               </div>
             </div>
           );

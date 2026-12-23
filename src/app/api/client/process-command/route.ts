@@ -1,9 +1,9 @@
 /**
  * @file route.ts
  *
- * ZEEDER Client Process-Command API
+ * Client Process-Command API
  *
- * Surface-isolated voice-to-action bridge for the ZEEDER client surface.
+ * Surface-isolated voice-to-action bridge for the client surface.
  * This endpoint is the sovereign destination for `useZeederVoice` and contains
  * NO reseller data by construction — it never imports `src/lib/reseller/*`,
  * `src/contexts/HannahContext`, or `src/hooks/use-voice-command`. The boundary
@@ -49,6 +49,7 @@ import {
 } from '@/lib/ai/tools/integration-tools';
 import { executeIntegrationTool } from '@/lib/ai/tools/integration-executors';
 import { lookupDefinition, buildDefinitionResponse } from '@/lib/ai/definition-knowledge-base';
+import { assistantName } from '@/config/platform-brand';
 
 // ──────────────────────────── CORS ─────────────────────────────────────────
 // Public, unauthenticated widget endpoint called from arbitrary third-party
@@ -169,7 +170,7 @@ const CLIENT_HELP_INTENT_REGEX =
   /^(what can you do|help|list commands|list capabilities|what are my options|capabilities|commands|what commands|show commands|show help|show capabilities|what can i do|how does this work|what are the commands|what should i say|what can i say)/i;
 
 /**
- * Definition / terminology queries ("what is Zeeder", "explain a signal",
+ * Definition / terminology queries ("what is this portal", "explain a signal",
  * "what are the platform features", "what is a widget body"). These are
  * definitional/FAQ-style, NOT how-to guidance. Routed to semantic fallback
  * with definitionQuery=true to enable knowledge-base lookup before the LLM
@@ -178,7 +179,7 @@ const CLIENT_HELP_INTENT_REGEX =
  * (which is a how-to, not a definition).
  */
 const CLIENT_DEFINITION_INTENT_REGEX =
-  /^(what is|what are|explain|define|tell me|can you explain|can you tell me)\s+(?:the\s+)?(a\s+)?(zeeder|signal|feature|capability|integration|widget|widget\s+body|platform|system|branding|persona|ai|assistant)/i;
+  /^(what is|what are|explain|define|tell me|can you explain|can you tell me)\s+(?:the\s+)?(?:this\s+)?(a\s+)?(signal|feature|portal|capability|integration|widget|widget\s+body|platform|system|branding|persona|ai|assistant)/i;
 
 /**
  * Informational / how-to queries ("how do I upload my logo", "where is the
@@ -225,7 +226,7 @@ const CLIENT_PERSONA_NAV_INTENT_REGEX =
 
 /**
  * Identity questions ("what is your name", "who are you") must always resolve
- * deterministically to the canonical ZEEDER name reply. We short-circuit the
+ * deterministically to the assistant's own name (see PLATFORM_BRAND.assistant). We short-circuit the
  * LLM here so a flaky model can never dodge the identity contract with a
  * non-naming reply (e.g. "I'm happy to share my name with you.").
  */
@@ -872,7 +873,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ClientCom
           targetIds: [],
           payload: {},
           summary: `Unknown action "${rawActionId}".`,
-          error: `"${rawActionId}" is not a registered ZEEDER action.`,
+          error: `"${rawActionId}" is not a registered action.`,
         },
         { status: 400 },
       );
@@ -936,7 +937,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ClientCom
   // ── Identity question → deterministic identity response ──────────────
   // "who are you" / "what is your name" resolve to a surface-appropriate
   // identity reply without any LLM round-trip. Anonymous visitors hear the
-  // host business name, not the internal "ZEEDER Client Portal assistant" label.
+  // host business name; signed-in clients hear the assistant's own name.
   if (CLIENT_IDENTITY_INTENT_REGEX.test(text.trim())) {
     if (isAnon) {
       const { data: tenantNameRow } = await supabaseAdmin
@@ -961,7 +962,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ClientCom
       actionType: 'CLIENT_NOP',
       targetIds: [],
       payload: {},
-      summary: "I'm ZEEDER, your Client Portal assistant.",
+      summary: `I'm ${assistantName()}, your Client Portal assistant.`,
     };
     const response = NextResponse.json(data);
     await tryPersistCommand(data, 'CLIENT_NOP', {});
@@ -1150,7 +1151,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ClientCom
   }
 
   // ── Definition / terminology queries → deterministic knowledge base lookup ──
-  // Queries like "what is Zeeder", "explain signals", "what are integrations"
+  // Queries like "what is this portal", "explain signals", "what are integrations"
   // are definitional/FAQ-style and can be answered from a cached knowledge base
   // without an LLM round-trip. Returns immediately if matched, otherwise falls
   // through to the semantic fallback.
@@ -1616,7 +1617,7 @@ async function runSemanticFallback(
       'The response MUST be valid JSON format. Output ONLY the JSON object; never wrap it in a code block and never add commentary before or after it.',
       'For bookings, put the phone number in the payload as DIGITS ONLY (e.g. "0821234567"), never as prose.',
       `Allowed "actionType" values: ${[...allowedActions(isAnon)].join(' | ')} (use "CLIENT_NOP" for normal conversational replies).`,
-      '  - "summary": the plain-text reply shown and read aloud to the user. Follow the ZEEDER PERSONA & CONVERSATIONAL VOICE GUIDELINES: contractions, a warm human opener, ONE punchy sentence for actions, and absolutely no trailing dots or ellipses (never "branding page........."). Never echo action identifiers or route paths.',
+      '  - "summary": the plain-text reply shown and read aloud to the user. Follow the ASSISTANT PERSONA & CONVERSATIONAL VOICE GUIDELINES: contractions, a warm human opener, ONE punchy sentence for actions, and absolutely no trailing dots or ellipses (never "branding page........."). Never echo action identifiers or route paths.',
       '  - "payload": for bookings, include { "firstName": string|null, "phone": string|null, "treatment": string|null, "preferredDate": string|null, "preferredTime": string|null, "notes": string|null }.',
       'Example: { "actionType": "CLIENT_NOP", "summary": "Hey! What can I help you configure today?" }',
     ].join('\n');

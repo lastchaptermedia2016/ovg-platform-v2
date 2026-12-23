@@ -349,7 +349,7 @@ export function BrandingStudio({ onSave }: BrandingStudioProps) {
           </label>
           <input
             type="text"
-            placeholder="Omniverge Global"
+            placeholder="Your business name"
             value={draftConfig.brandName ?? ""}
             onChange={(e) => {
               setDraftConfig({ ...draftConfig, brandName: e.target.value });

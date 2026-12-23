@@ -1,3 +1,5 @@
+import { assistantName, brandName } from '@/config/platform-brand';
+
 /**
  * Whisper vocabulary priming for the shared STT path (`/api/ai/stt`).
  *
@@ -8,8 +10,8 @@
  * Whisper seeds its decoder
  * with the prompt as an in-context prior, so listing our real brand spellings
  * and product vocabulary here shifts next-token attention away from generic
- * en-US dictionary defaults that would otherwise warp "Zeeder" → "Zeta"/"Cedar"
- * and "Supabase" → "super base".
+ * en-US dictionary defaults that would otherwise warp a custom name such as a
+ * tenant's brand, or "Supabase" → "super base".
  *
  * Two vocabularies are merged because this endpoint is shared:
  *   - Platform + chat-widget surface (public embed via `useAnonVoice`).
@@ -19,13 +21,14 @@
  * Kept well under Groq's ~224-token prompt ceiling so the bias is never silently
  * truncated.
  */
-const PLATFORM_VOCABULARY = [
-  // Platform + product brand anchors (chat-widget surface).
-  'Zeeder',
-  'Zeeder Engage',
-  'Omniverge Global',
-  'OVG',
-  'OVG platform',
+/**
+ * The platform's own spoken words. The brand and assistant names come from
+ * the platform brand file, so a rename changes what Whisper is primed with.
+ */
+export const PLATFORM_VOCABULARY: readonly string[] = [
+  // Platform anchors (chat-widget surface).
+  assistantName(),
+  brandName(),
   'chat widget',
   'AI assistant',
   'push-to-talk',
@@ -33,8 +36,6 @@ const PLATFORM_VOCABULARY = [
   'Supabase',
   'Next.js',
   // Reseller / voice-driven client-creation field vocabulary (shared endpoint).
-  'LCM',
-  'Last Chapter Media',
   'client name',
   'industry',
   'email',

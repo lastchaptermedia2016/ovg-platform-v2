@@ -88,8 +88,8 @@ describe('POST /api/ai/stt — Whisper vocabulary priming', () => {
 
     expect(lastGroqPrompt).not.toBeNull();
     // Chat-widget / platform anchors.
-    expect(lastGroqPrompt).toContain('Zeeder');
-    expect(lastGroqPrompt).toContain('Zeeder Engage');
+    expect(lastGroqPrompt).toContain('Lastchapter AI');
+    expect(lastGroqPrompt).toContain('Hannah');
     expect(lastGroqPrompt).toContain('chat widget');
     expect(lastGroqPrompt).toContain('AI assistant');
     expect(lastGroqPrompt).toContain('PTT');
@@ -106,21 +106,20 @@ describe('POST /api/ai/stt — Whisper vocabulary priming', () => {
     const res = await POST(formRequest(okBlob()));
     expect(res.status).toBe(200);
     expect(lastGroqPrompt?.startsWith('Levers & Locks, Levers and Locks, ')).toBe(true);
-    expect(lastGroqPrompt).toContain('Zeeder');
+    expect(lastGroqPrompt).toContain('Lastchapter AI');
   });
 
   it('without a tenant name, the platform vocabulary as before', async () => {
     mockResolveVoiceConfig.mockResolvedValue({ apiKey: 'test-groq-key', voiceId: 'hannah', provider: 'groq', tenantName: '' });
     await POST(formRequest(okBlob()));
-    expect(lastGroqPrompt?.startsWith('Zeeder, ')).toBe(true);
+    expect(lastGroqPrompt?.startsWith('Hannah, Lastchapter AI, ')).toBe(true);
   });
 
   it('preserves the reseller client-creation vocabulary on the shared endpoint', async () => {
     await POST(formRequest(okBlob()));
 
     expect(lastGroqPrompt).not.toBeNull();
-    expect(lastGroqPrompt).toContain('LCM');
-    expect(lastGroqPrompt).toContain('Last Chapter Media');
+    expect(lastGroqPrompt).toContain('client name');
     expect(lastGroqPrompt).toContain('industry');
     expect(lastGroqPrompt).toContain('website');
   });

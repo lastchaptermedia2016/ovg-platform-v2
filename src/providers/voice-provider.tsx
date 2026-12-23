@@ -23,6 +23,7 @@ import {
 } from '@/lib/ai/cognitive-orchestrator';
 import type { AuthContext } from '@/lib/actions/auth-middleware';
 import { consumeVoiceNavigation } from '@/lib/voice/voiceNavSignal';
+import { assistantName } from '@/config/platform-brand';
 
 // ──────────────────────────────────────────────────────────────────────────────
 // Voice status state machine
@@ -159,7 +160,7 @@ export function VoiceProvider({
     }
     greetedRef.current = true;
     const utter = new SpeechSynthesisUtterance(
-      "Hi, I'm Zeeder, your Lead Architect. I'm ready to help you design your widget."
+      `Hi, I'm ${assistantName()}, your Lead Architect. I'm ready to help you design your widget.`
     );
     window.speechSynthesis.cancel();
     window.speechSynthesis.speak(utter);

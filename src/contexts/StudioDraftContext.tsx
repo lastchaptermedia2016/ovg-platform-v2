@@ -62,7 +62,7 @@ const defaultLayer: LayerDraft = {
 const defaultDraft: StudioDraft = {
   primaryColor: '#1A73E8',
   logoUrl: '',
-  brandName: 'Omniverge Global',
+  brandName: '',
   widgetPosition: 'bottom-right',
   header: { ...defaultLayer },
   footer: { ...defaultLayer },

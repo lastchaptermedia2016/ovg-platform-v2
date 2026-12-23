@@ -11,6 +11,7 @@ import { VoiceProvider } from '@/providers/voice-provider';
 import type { AuthContext } from '@/lib/actions/auth-middleware';
 import { createClient as createSupabaseClient } from '@/lib/supabase/client';
 import { resolveClientTenant } from '@/lib/client/resolveClientTenant';
+import { loadClientConsoleBrand, type ClientConsoleBrand } from '@/lib/client/console-brand';
 
 type CommandIntent = 'list_capabilities' | 'view_status' | 'get_help' | 'show_analytics' | null;
 
@@ -21,6 +22,10 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
   const [transcript, setTranscript] = useState('');
   const [isRecording, setIsRecording] = useState(false);
   const [authContext, setAuthContext] = useState<AuthContext | null>(null);
+  // White-label: the console credits the client's reseller and names the
+  // client's own business. Nothing is shown until both are read, so a
+  // client never sees a placeholder or another company's brand.
+  const [consoleBrand, setConsoleBrand] = useState<ClientConsoleBrand | null>(null);
 
   // ── Fetch authenticated client identity ────────────────────────────
   useEffect(() => {
@@ -59,6 +64,10 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
         };
         console.log('[TRACE ClientLayout] Setting clientProfile:', profile);
         setClientProfile(profile);
+
+        if (resolved.data) {
+          setConsoleBrand(await loadClientConsoleBrand(supabase, resolved.data));
+        }
 
         setAuthContext({
           userId: session.user.id,
@@ -110,6 +119,8 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
   }, [mobileMenuOpen]);
 
   const supabase = createSupabaseClient();
+  const provider = consoleBrand?.provider ?? null;
+  const businessName = consoleBrand?.businessName ?? null;
 
   const innerContent = (
     <div className="font-agrandir antialiased text-white min-h-screen bg-transparent overflow-x-clip flex flex-col">
@@ -122,25 +133,27 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
       <header className="w-full flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-800/40 bg-black/30 backdrop-blur-xl">
         {/* Left cluster: brand identity */}
         <div className="flex items-center gap-3 min-w-0">
-          {/* POWERED BY ZEEDER AI — hidden on mobile */}
-          <div className="hidden md:flex items-center gap-1.5 shrink-0">
-            <span className="text-zinc-400 text-[9px] tracking-[0.18em] uppercase font-light">
-              POWERED BY ZEEDER
-            </span>
-            <span className="text-[#FFD700] text-[9px] font-bold uppercase animate-pulse drop-shadow-[0_0_10px_rgba(255,215,0,0.4)]">
-              AI
-            </span>
-          </div>
+          {/* Provider credit (the client's reseller) — hidden on mobile */}
+          {provider && (
+            <div className="hidden md:flex items-center gap-1.5 shrink-0">
+              {provider.logoUrl && (
+                // eslint-disable-next-line @next/next/no-img-element -- The reseller's logo URL comes from the database; next/image remotePatterns cannot list every reseller's host.
+                <img src={provider.logoUrl} alt="" width={16} height={16} className="h-4 w-4 rounded-sm object-contain" />
+              )}
+              <span className="text-zinc-400 text-[9px] tracking-[0.18em] uppercase font-light">
+                POWERED BY {provider.name}
+              </span>
+            </div>
+          )}
 
-          {/* ZEEDER engage block */}
-          <div className="flex items-center gap-1 shrink-0">
-            <span className="text-zinc-300 text-[8.5px] md:text-[9.5px] tracking-[0.18em] uppercase font-light">
-              ZEEDER
-            </span>
-            <span className="text-cyan-400 font-bold text-[8.5px] md:text-[9.5px] lowercase animate-pulse">
-              engage
-            </span>
-          </div>
+          {/* The client's own business name */}
+          {businessName && (
+            <div className="flex items-center gap-1 min-w-0">
+              <span className="truncate text-zinc-300 text-[8.5px] md:text-[9.5px] tracking-[0.18em] uppercase font-light">
+                {businessName}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Right cluster: nav links (desktop) + persistent mic + status / menu toggle */}
@@ -170,7 +183,7 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
             </Link>
           </div>
 
-          {/* System Mic Button — ZEEDER PTT trigger (always visible) */}
+          {/* System Mic Button — push-to-talk trigger (always visible) */}
           <div className="flex items-center">
             <SystemMicButton
               onTranscriptChange={setTranscript}
@@ -286,17 +299,16 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
       {/* Overlay Controller */}
       <OverlayController ref={overlayRef} commandIntent={commandIntent ?? undefined} onCommandClose={() => setCommandIntent(null)} clientProfile={clientProfile} />
 
-      {/* Footer branding — sits naturally in flex flow below content */}
-      <div className="flex justify-center pb-4">
-        <div className="backdrop-blur-md bg-black/20 border border-white/5 whitespace-nowrap px-3 py-1 rounded-full">
-          <span className="text-zinc-300 text-[8.5px] md:text-[9.5px] tracking-[0.18em] uppercase font-light">
-            POWERED BY ZEEDER |{' '}
-          </span>
-          <span className="text-cyan-400 font-bold text-[8.5px] md:text-[9.5px] lowercase animate-pulse">
-            engage
-          </span>
+      {/* Footer credit — the client's reseller; sits in flex flow below content */}
+      {provider && (
+        <div className="flex justify-center pb-4">
+          <div className="backdrop-blur-md bg-black/20 border border-white/5 whitespace-nowrap px-3 py-1 rounded-full">
+            <span className="text-zinc-300 text-[8.5px] md:text-[9.5px] tracking-[0.18em] uppercase font-light">
+              POWERED BY {provider.name}
+            </span>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 

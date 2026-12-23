@@ -3,7 +3,10 @@
  *
  * Client-safe platform terminology and FAQ definitions.
  * Used for deterministic, offline-safe answers to definition queries
- * ("What is Zeeder?", "Explain signals", "What are integrations?").
+ * ("What is this portal?", "Explain signals", "What are integrations?").
+ *
+ * The wording names no brand: a reseller's customers use this portal under
+ * the reseller's own branding, so a definition says "this portal".
  *
  * This enables fast, cached responses without an LLM round-trip,
  * improving latency for FAQ-style definition questions.
@@ -17,10 +20,10 @@ export interface DefinitionEntry {
 
 export const PLATFORM_DEFINITIONS: DefinitionEntry[] = [
   {
-    keywords: ['zeeder', 'platform', 'system', 'what is zeeder', 'what are you'],
-    title: 'Zeeder',
+    keywords: ['platform', 'system', 'portal', 'what is this portal', 'what is this platform', 'what are you'],
+    title: 'This portal',
     definition:
-      'Zeeder is an AI-powered client portal platform that lets you manage your business presence, ' +
+      'This portal is an AI-powered client workspace that lets you manage your business presence, ' +
       'configure your AI assistant\'s personality (called "personas"), customize branding, and track ' +
       'customer engagement metrics. It\'s your central hub for white-label customer interaction and ' +
       'intelligence gathering.',
@@ -38,14 +41,14 @@ export const PLATFORM_DEFINITIONS: DefinitionEntry[] = [
     title: 'AI Persona',
     definition:
       'A Persona is the AI assistant\'s unique identity: its name, voice tone, greeting style, and behavioral rules. ' +
-      'Zeeder ships with two default personas — "Concierge" (warm, service-oriented) and "Sales" (product-focused) — ' +
+      'Your assistant ships with two default personas — "Concierge" (warm, service-oriented) and "Sales" (product-focused) — ' +
       'but you can customize any aspect. Your customers interact with the persona you configure in the Studio.',
   },
   {
     keywords: ['branding', 'what is branding', 'brand', 'widget branding', 'client branding'],
     title: 'Branding',
     definition:
-      'Branding in Zeeder lets you customize the visual appearance and messaging of your AI assistant widget. ' +
+      'Branding lets you customize the visual appearance and messaging of your AI assistant widget. ' +
       'You can set your company logo, brand colors (primary and secondary), the assistant\'s greeting message, ' +
       'and company name. All branding changes are applied live to the embedded chat widget on your website.',
   },
@@ -53,7 +56,7 @@ export const PLATFORM_DEFINITIONS: DefinitionEntry[] = [
     keywords: ['integration', 'integrations', 'what is an integration', 'connect crm', 'calendar sync'],
     title: 'Integrations',
     definition:
-      'Integrations connect Zeeder to your existing business tools — CRM systems (HubSpot, Salesforce), ' +
+      'Integrations connect this portal to your existing business tools — CRM systems (HubSpot, Salesforce), ' +
       'calendar apps (Google Calendar, Outlook), SMS/WhatsApp, and custom knowledge bases. Integrations ' +
       'let your AI assistant book appointments, qualify leads, and access company-specific information.',
   },
@@ -85,7 +88,7 @@ export const PLATFORM_DEFINITIONS: DefinitionEntry[] = [
     keywords: ['studio', 'branding studio', 'config studio', 'dashboard', 'configuration'],
     title: 'Branding Studio',
     definition:
-      'The Branding Studio is your configuration center in Zeeder. Here you set your company logo, ' +
+      'The Branding Studio is your configuration center in this portal. Here you set your company logo, ' +
       'brand colors, assistant persona (name, voice, greeting), system instructions, and integrations. ' +
       'All changes are applied live to your customer-facing widget.',
   },
@@ -93,7 +96,7 @@ export const PLATFORM_DEFINITIONS: DefinitionEntry[] = [
     keywords: ['feature', 'features', 'capability', 'capabilities', 'what can i do', 'what can you do'],
     title: 'Platform Features',
     definition:
-      'Zeeder\'s core features include AI assistant configuration (persona + branding), real-time ' +
+      'This portal\'s core features include AI assistant configuration (persona + branding), real-time ' +
       'engagement signals (sentiment, topics, intent), booking capture, CRM lead sync, custom knowledge-base ' +
       'training, telemetry dashboards, and multi-channel messaging (WhatsApp, SMS). Use the "Help" or ' +
       '"List Capabilities" voice commands to see available actions in your portal.',
@@ -108,7 +111,7 @@ export const PLATFORM_DEFINITIONS: DefinitionEntry[] = [
  * Matches: "products", "services", "pricing", "plans", "features", "specs",
  *          "cost", "buy", "support", "contact"
  */
-const TOPIC_BYPASS_REGEX = /\b(products?|services?|pricing|plans?|features?|specs?|cost|buy|support|contact|zeeder|engage|offerings)\b/i;
+const TOPIC_BYPASS_REGEX = /\b(products?|services?|pricing|plans?|features?|specs?|cost|buy|support|contact|offerings)\b/i;
 
 /**
  * Lookup a definition by query text. Returns the best-matching definition

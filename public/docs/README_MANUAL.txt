@@ -1,4 +1,4 @@
-OVG-Platform-V2 | Reseller User Manual
+Reseller User Manual
 
 This directory will contain the Reseller_User_Manual_V1.pdf once generated.
 

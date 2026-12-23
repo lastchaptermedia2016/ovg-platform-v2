@@ -1,5 +1,6 @@
 import Groq from 'groq-sdk';
 import { z } from 'zod';
+import { brandName } from '@/config/platform-brand';
 
 // ─── Request Contract ─────────────────────────────────────────────────────────
 
@@ -113,7 +114,7 @@ export interface ApplyVibeResult {
 const VIBE_MODEL = 'openai/gpt-oss-20b';
 
 
-const VIBE_SYSTEM_PROMPT = `You are an AI Branding Vibe Generator for OVG Platform.
+const VIBE_SYSTEM_PROMPT = `You are an AI Branding Vibe Generator for ${brandName()}.
 
 Your task is to interpret a natural language "vibe" description and generate a complete widget configuration.
 

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Zap, Mic, Upload, User, X } from "lucide-react";
 import StrategySlides from "@/components/StrategySlides";
+import { PLATFORM_BRAND } from "@/config/platform-brand";
 
 export default function CreateAgent() {
   const router = useRouter();
@@ -301,10 +302,10 @@ export default function CreateAgent() {
       {/* Premium Navigation Header */}
       <header className="relative sm:fixed sm:top-0 sm:left-0 sm:right-0 z-50 bg-black/40 backdrop-blur-md border-b border-white/10">
         <div className="max-w-7xl mx-auto px-6 py-4 flex justify-between items-center">
-          {/* Left Branding: POWERED BY PIERRE AI */}
+          {/* Left Branding: the platform wordmark (src/config/platform-brand.ts) */}
           <div className="flex items-center space-x-2">
             <span className="text-white/60 text-xs font-light tracking-wider uppercase">
-              POWERED BY PIERRE
+              POWERED BY {PLATFORM_BRAND.wordmark.lead}
             </span>
             <motion.span
               animate={{
@@ -318,7 +319,7 @@ export default function CreateAgent() {
               }}
               className="text-[#FFD700] text-xs font-bold tracking-wider uppercase drop-shadow-[0_0_15px_rgba(255,215,0,0.5)]"
             >
-              AI
+              {PLATFORM_BRAND.wordmark.accent}
             </motion.span>
           </div>
           

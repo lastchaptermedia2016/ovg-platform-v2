@@ -283,12 +283,12 @@ export async function POST(request: NextRequest) {
         payload: {
           availableCommands: [
             'How do I sign in?',
-            'What is Zeeder Portal?',
+            'What can this portal do?',
             'Where do I find my credentials?'
           ],
           brandingCapabilities: {}
         },
-        summary: 'Welcome to the Zeeder Client Portal. You can sign in using your corporate email address and password. If you need help with credentials, please reach out to your Account Manager.',
+        summary: 'Welcome. You can sign in using your corporate email address and password. If you need help with credentials, please reach out to your Account Manager.',
 metadata: {
           processedAt: new Date().toISOString(),
           resellerId,

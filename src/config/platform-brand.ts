@@ -67,6 +67,15 @@ export interface PlatformBrand {
     email: string | null;
     whatsapp: PhoneNumber | null;
   };
+  /**
+   * The built-in voice and chat assistant that works inside the consoles.
+   * Its name is a person's name, not a brand, so it is safe to show and speak
+   * on white-label surfaces where a reseller's customers must never see the
+   * platform's own brand.
+   */
+  assistant: {
+    name: string;
+  };
 }
 
 export interface PhoneNumber {
@@ -106,6 +115,9 @@ export const PLATFORM_BRAND: PlatformBrand = {
     email: 'lastchaptermedia2016@gmail.com',
     whatsapp: { e164: '+27760330046', display: '+27 76 033 0046' },
   },
+  assistant: {
+    name: 'Hannah',
+  },
 };
 
 /** A mailto: link, with an optional subject line filled in. */
@@ -122,4 +134,9 @@ export function whatsappHref(phone: PhoneNumber, text?: string): string {
 /** "Lastchapter AI": the full business name, built from the wordmark. */
 export function brandName(brand: PlatformBrand = PLATFORM_BRAND): string {
   return `${brand.wordmark.lead} ${brand.wordmark.accent}`;
+}
+
+/** The built-in assistant's name, e.g. "Hannah". */
+export function assistantName(brand: PlatformBrand = PLATFORM_BRAND): string {
+  return brand.assistant.name;
 }

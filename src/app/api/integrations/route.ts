@@ -8,7 +8,7 @@ const mockIntegrations: Integration[] = [
     provider: "whatsapp",
     status: "connected",
     updatedAt: new Date().toISOString(),
-    config: { webhookUrl: "https://api.zeeder.ai/v1/webhook" },
+    config: { webhookUrl: "https://example.com/webhook" },
   },
   {
     id: "int_02",
