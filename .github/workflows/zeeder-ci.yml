@@ -183,6 +183,12 @@ jobs:
       - name: Run Staff Link Client Login Tests
         run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/staff_link_client_login.test.sql
 
+      # Server-only definer functions run for the service role alone, no
+      # definer function is open to signed-out visitors unless listed, and
+      # every definer function has a fixed search_path.
+      - name: Run Server-Only Function Tests
+        run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/server_only_functions.test.sql
+
       # When a database step fails, print the database server's own log. psql
       # only sees "server closed the connection"; the server log names the
       # signal and the exact statement that was running when it stopped.

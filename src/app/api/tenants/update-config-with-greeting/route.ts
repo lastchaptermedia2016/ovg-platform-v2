@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAuthClient, getAuthenticatedUser, unauthorizedResponse, validateTenantOwnership } from '@/lib/auth/server';
 import { z } from 'zod';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,16 +44,22 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Forbidden - tenant access denied' }, { status: 403 });
     }
 
-    // ── STEP 4: Atomic transaction using Supabase RPC with scoped context ──
-    const { data: result, error: transactionError } = await supabase.rpc('update_tenant_config_with_greeting', {
+    // ── STEP 4: Atomic transaction using Supabase RPC ──
+    // update_tenant_config_with_greeting is server-only: it rewrites any
+    // tenant's widget_config and trusts its caller, so the database lets only
+    // the service role run it. STEP 3 is the check in front of it.
+    const { data: result, error: transactionError } = await supabaseAdmin.rpc('update_tenant_config_with_greeting', {
       p_tenant_id: tenantId,
       p_config_patch: configPatch,
       p_ai_settings: aiSettings || {},
       p_updated_at: new Date().toISOString()
     });
 
-    if (transactionError) {
-      console.error('[UpdateConfig] RPC error:', transactionError);
+    // The function reports its own failures as a row with success = false
+    // rather than an error, so both count as a failed save.
+    const rpcRow = Array.isArray(result) ? result[0] : null;
+    if (transactionError || !rpcRow?.success) {
+      console.error('[UpdateConfig] RPC error:', transactionError ?? rpcRow?.message ?? 'no result row');
       
       // Fallback to non-transactional update if RPC fails
       console.warn('[UpdateConfig] RPC failed, falling back to direct update with deep-merge');
