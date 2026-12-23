@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { isValidHexColor } from '@/lib/colors';
-import { PLATFORM_BRAND, brandName } from '../platform-brand';
+import { PLATFORM_BRAND, brandName, mailtoHref, whatsappHref } from '../platform-brand';
 
 const PUBLIC_DIR = join(process.cwd(), 'public');
 
@@ -37,5 +37,28 @@ describe('PLATFORM_BRAND', () => {
     for (const route of Object.values(PLATFORM_BRAND.routes)) {
       expect(route).toMatch(/^\/[a-z0-9-/]*$/);
     }
+  });
+
+  it('holds contact details in a usable form', () => {
+    const { email, whatsapp } = PLATFORM_BRAND.contact;
+    if (email) expect(email).toMatch(/^[^\s@]+@[^\s@]+\.[^\s@]+$/);
+    if (whatsapp) {
+      expect(whatsapp.e164).toMatch(/^\+[1-9]\d{7,14}$/);
+      // The shown number must be the same number as the one dialled.
+      expect(`+${whatsapp.display.replace(/\D/g, '')}`).toBe(whatsapp.e164);
+    }
+  });
+});
+
+describe('contact links', () => {
+  it('builds a WhatsApp link from digits only', () => {
+    const phone = { e164: '+27760330046', display: '+27 76 033 0046' };
+    expect(whatsappHref(phone)).toBe('https://wa.me/27760330046');
+    expect(whatsappHref(phone, 'Hi there')).toBe('https://wa.me/27760330046?text=Hi%20there');
+  });
+
+  it('builds a mailto link with an encoded subject', () => {
+    expect(mailtoHref('a@b.co')).toBe('mailto:a@b.co');
+    expect(mailtoHref('a@b.co', 'Website enquiry')).toBe('mailto:a@b.co?subject=Website%20enquiry');
   });
 });
