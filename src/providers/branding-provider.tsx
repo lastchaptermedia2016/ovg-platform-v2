@@ -39,9 +39,13 @@ interface BrandingProviderProps {
 }
 
 /**
- * Apply branding to document (CSS variables, meta tags, favicon)
+ * Apply branding to document (CSS variables, meta tags, favicon).
+ *
+ * Meta tags and the favicon are only written for branding that was actually
+ * supplied. With the built-in defaults they are left alone, so each route's
+ * own Next.js metadata (title, description, icon) stays in force.
  */
-function applyBrandingToDocument(branding: BrandingData): void {
+function applyBrandingToDocument(branding: BrandingData, includeDocumentMeta: boolean): void {
   if (typeof document === "undefined") return;
 
   const root = document.documentElement;
@@ -50,6 +54,8 @@ function applyBrandingToDocument(branding: BrandingData): void {
   root.style.setProperty("--brand-primary", branding.primaryColor);
   root.style.setProperty("--brand-accent", branding.accentColor);
   root.style.setProperty("--brand-name", `"${branding.name}"`);
+
+  if (!includeDocumentMeta) return;
 
   // Update meta tags
   const titleElement = document.querySelector("title");
@@ -87,10 +93,12 @@ export function BrandingProvider({
     error: null,
   });
 
+  const hasSuppliedBranding = initialData !== undefined;
+
   // Initial application of branding
   useEffect(() => {
-    applyBrandingToDocument(state.branding);
-  }, [state.branding]);
+    applyBrandingToDocument(state.branding, hasSuppliedBranding);
+  }, [state.branding, hasSuppliedBranding]);
 
   return (
     <BrandingContext.Provider value={state}>
