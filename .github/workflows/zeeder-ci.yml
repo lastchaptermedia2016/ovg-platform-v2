@@ -189,6 +189,13 @@ jobs:
       - name: Run Server-Only Function Tests
         run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/server_only_functions.test.sql
 
+      # Onboarding makes one account and widget per user and refuses without
+      # the direct reseller setting; unpaid widgets are preview only; the
+      # sign-up hook refuses throwaway email domains and a sixth sign-up an
+      # hour from one IP.
+      - name: Run Self-Serve Sign-Up Tests
+        run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/selfserve_signup.test.sql
+
       # When a database step fails, print the database server's own log. psql
       # only sees "server closed the connection"; the server log names the
       # signal and the exact statement that was running when it stopped.

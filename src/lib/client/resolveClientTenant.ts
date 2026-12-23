@@ -21,6 +21,14 @@ interface ResolveClientTenantRow {
   access: string | null;
 }
 
+/** The signed-in user has no client tenant yet (a new self-serve customer goes to onboarding). */
+export class NoClientTenantError extends Error {
+  constructor() {
+    super('No tenant found for this user');
+    this.name = 'NoClientTenantError';
+  }
+}
+
 const EMPTY: Omit<ResolveClientTenantResult, 'error'> = {
   data: null,
   widget_config: null,
@@ -54,7 +62,7 @@ export async function resolveClientTenant(
 
   const row = (Array.isArray(rows) ? rows[0] : rows) as ResolveClientTenantRow | null | undefined;
   if (!row?.tenant_id) {
-    return { ...EMPTY, error: new Error('No tenant found for this user') };
+    return { ...EMPTY, error: new NoClientTenantError() };
   }
 
   const { data: tenant, error: tenantError } = await client

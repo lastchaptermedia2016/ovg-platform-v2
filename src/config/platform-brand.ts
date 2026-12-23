@@ -51,6 +51,15 @@ export interface PlatformBrand {
     resellerLogin: string;
   };
   /**
+   * Where the terms of service and privacy policy live (a route or an https
+   * URL). Null until they are published; the sign-up page then shows the
+   * agreement without links.
+   */
+  legal: {
+    terms: string | null;
+    privacy: string | null;
+  };
+  /**
    * How visitors reach the business about done-for-you work. Each channel is
    * optional; the page shows a button only for the channels that are set.
    */
@@ -88,6 +97,10 @@ export const PLATFORM_BRAND: PlatformBrand = {
     signUp: '/sign-up',
     clientLogin: '/client-auth',
     resellerLogin: '/auth',
+  },
+  legal: {
+    terms: null,
+    privacy: null,
   },
   contact: {
     email: 'lastchaptermedia2016@gmail.com',

@@ -3,14 +3,24 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { adminLoginAction } from './actions'
+import CaptchaField from '@/components/auth/CaptchaField'
+import { useCaptcha } from '@/components/auth/useCaptcha'
 
 export default function AdminLoginPage() {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
+  const captcha = useCaptcha()
 
   async function handleSubmit(formData: FormData) {
     setError(null)
+    if (!captcha.ready) {
+      setError('Please complete the security check.')
+      return
+    }
+    if (captcha.captchaToken) formData.set('captchaToken', captcha.captchaToken)
+    // Turnstile tokens are single-use.
+    captcha.reset()
     startTransition(async () => {
       const result = await adminLoginAction(formData)
       if (result.success) {
@@ -63,6 +73,10 @@ export default function AdminLoginPage() {
             </div>
           </div>
 
+          <div className="mt-5">
+            <CaptchaField captcha={captcha} action="master-gate" />
+          </div>
+
           {error ? (
             <div className="mt-5 rounded-md border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-400">
               {error}
@@ -72,7 +86,7 @@ export default function AdminLoginPage() {
           <div className="mt-6">
             <button
               type="submit"
-              disabled={isPending}
+              disabled={isPending || !captcha.ready}
               className="w-full rounded-md bg-blue-600 px-8 py-3 text-sm font-semibold text-white hover:bg-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-gray-900 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               {isPending ? 'Authenticating...' : 'Enter Master Gate'}

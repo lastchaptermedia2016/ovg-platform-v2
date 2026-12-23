@@ -3,6 +3,8 @@ import { TenantProvider } from "@/providers/tenant-provider";
 import { getPublicWidgetConfig } from "@/core/tenant/db";
 import { notFound } from "next/navigation";
 import WidgetPresence from "./WidgetPresence";
+import WidgetPreviewOnly from "./WidgetPreviewOnly";
+import { isWidgetLive, viewerCanPreview } from "@/lib/selfserve/widget-live";
 import ChatWidget from "./ChatWidgetClient";
 import { migrateLegacyBranding } from "@/lib/schemas/tenant-config.canonical";
 import type { CanonicalBranding } from "@/lib/schemas/tenant-config.canonical";
@@ -37,6 +39,15 @@ export default async function WidgetPage({
 
   if (!publicCfg) {
     notFound();
+  }
+
+  // ─── PREVIEW MODE ──────────────────────────────────────────────────────────
+  // An unpaid self-serve account's widget is preview only: it renders for its
+  // own signed-in team (the console preview) and nowhere else, until a plan is
+  // active. Reseller-managed clients are always live.
+  // ─────────────────────────────────────────────────────────────────────────
+  if (!(await isWidgetLive(tenantId)) && !(await viewerCanPreview(tenantId))) {
+    return <WidgetPreviewOnly />;
   }
 
   const rawWidgetConfig = publicCfg.widget_config;
