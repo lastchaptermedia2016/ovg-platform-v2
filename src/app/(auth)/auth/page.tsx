@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { resolveClientTenant } from '@/lib/client/resolveClientTenant';
 import { motion } from 'framer-motion';
+import CaptchaField from '@/components/auth/CaptchaField';
+import { useCaptcha } from '@/components/auth/useCaptcha';
 
 // Production Excellence: Stable Neural Link Messages
 const NEURAL_MESSAGES = [
@@ -20,6 +22,8 @@ export default function AuthPage() {
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Supabase CAPTCHA protection needs a fresh Turnstile token on every password submit.
+  const captcha = useCaptcha();
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [companyName, setCompanyName] = useState('');
@@ -156,10 +160,18 @@ export default function AuthPage() {
         return;
       }
 
+      if (!captcha.ready) {
+        setError('Please complete the security check.');
+        setIsLoading(false);
+        return;
+      }
+
       const { data: { session }, error: authError } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password: password,
+        options: { captchaToken: captcha.captchaToken },
       });
+      captcha.reset();
 
       if (authError) {
         setError(authError.message);
@@ -224,6 +236,12 @@ export default function AuthPage() {
       return;
     }
 
+    if (!captcha.ready) {
+      setError('Please complete the security check.');
+      setIsLoading(false);
+      return;
+    }
+
     try {
       // Generate slug from company name for database trigger
       const slug = companyName.toLowerCase()
@@ -236,6 +254,7 @@ export default function AuthPage() {
         email,
         password,
         options: {
+          captchaToken: captcha.captchaToken,
           data: {
             company_name: companyName.trim(),
             role: 'reseller',
@@ -243,6 +262,8 @@ export default function AuthPage() {
           }
         }
       });
+
+      captcha.reset();
 
       if (authError) {
         setError(authError.message);
@@ -518,6 +539,8 @@ export default function AuthPage() {
                 </>
               )}
 
+              <CaptchaField captcha={captcha} action={mode === 'signin' ? 'reseller-sign-in' : 'reseller-sign-up'} />
+
               {error && (
                 <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-lg">
                   <p className="text-red-400 text-sm">{error}</p>
@@ -526,7 +549,7 @@ export default function AuthPage() {
 
               <button
                 type="submit"
-                disabled={isLoading}
+                disabled={isLoading || !captcha.ready}
                 className="w-full py-3 bg-gradient-to-r from-cyan-500 to-blue-600 text-white rounded-lg font-medium hover:from-cyan-600 hover:to-blue-700 focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:ring-offset-2 focus:ring-offset-black transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isLoading ? (

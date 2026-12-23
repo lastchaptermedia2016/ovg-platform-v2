@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { classifyAuthError } from "@/lib/auth/auth-errors";
+import { authErrorMessage } from "@/lib/selfserve/signup-errors";
+import CaptchaField from "./CaptchaField";
+import { useCaptcha } from "./useCaptcha";
 import Link from "next/link";
 
 type AuthMode = 'signin' | 'signup';
@@ -18,6 +21,8 @@ export default function ClientAuthCard() {
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const captcha = useCaptcha();
+  const { captchaToken, ready: captchaReady, reset: resetCaptcha } = captcha;
 
   const handleOAuthSignIn = useCallback(async (provider: 'google' | 'apple') => {
     setIsSubmitting(true);
@@ -45,8 +50,12 @@ export default function ClientAuthCard() {
   const handleAuthSubmit = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault();
-      setIsSubmitting(true);
       setError(null);
+      if (!captchaReady) {
+        setError("Please complete the security check.");
+        return;
+      }
+      setIsSubmitting(true);
 
       try {
         const supabase = createClient();
@@ -62,12 +71,15 @@ export default function ClientAuthCard() {
               email,
               password,
               options: {
-                emailRedirectTo: `${window.location.origin}/client/dashboard`,
+                captchaToken,
+                emailRedirectTo: `${window.location.origin}/api/auth/callback?next=${encodeURIComponent("/client/dashboard")}`,
               },
             });
+          // Turnstile tokens are single-use.
+          resetCaptcha();
 
           if (signUpError) {
-            setError(signUpError?.message || "Unable to create account");
+            setError(authErrorMessage(signUpError));
             setIsSubmitting(false);
             return;
           }
@@ -89,12 +101,12 @@ export default function ClientAuthCard() {
           await supabase.auth.signInWithPassword({
             email,
             password,
+            options: { captchaToken },
           });
+        resetCaptcha();
 
         if (signInError) {
-          setError(
-            signInError.message ?? "Sign-in failed. Please try again.",
-          );
+          setError(authErrorMessage(signInError));
           setIsSubmitting(false);
           return;
         }
@@ -114,6 +126,9 @@ export default function ClientAuthCard() {
       router,
       setIsSubmitting,
       setError,
+      captchaToken,
+      captchaReady,
+      resetCaptcha,
     ],
   );
 
@@ -301,6 +316,8 @@ export default function ClientAuthCard() {
             </div>
           )}
 
+          <CaptchaField captcha={captcha} action={authMode === 'signin' ? 'client-sign-in' : 'client-sign-up'} />
+
           {error && (
             <div className="p-3 bg-red-500/10 border border-red-500/20 rounded-lg">
               <p className="text-red-400 text-xs">{error}</p>
@@ -309,7 +326,7 @@ export default function ClientAuthCard() {
 
           <button
             type="submit"
-            disabled={isSubmitting}
+            disabled={isSubmitting || !captchaReady}
             className="w-full h-12 px-5 bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white font-semibold text-[11px] md:text-xs rounded-xl mt-2 shadow-lg shadow-cyan-500/10 hover:shadow-cyan-500/20 transition-all duration-300 disabled:opacity-50 disabled:pointer-events-none"
           >
             {isSubmitting

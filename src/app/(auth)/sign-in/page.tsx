@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import CaptchaField from "@/components/auth/CaptchaField";
+import { useCaptcha } from "@/components/auth/useCaptcha";
 
 export default function SignInPage() {
   const router = useRouter();
@@ -10,17 +12,25 @@ export default function SignInPage() {
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Supabase CAPTCHA protection needs a fresh Turnstile token on every password submit.
+  const captcha = useCaptcha();
 
   const handleSignIn = async (emailToUse: string, passwordToUse: string) => {
-    setIsLoading(true);
     setError(null);
+    if (!captcha.ready) {
+      setError("Please complete the security check.");
+      return;
+    }
+    setIsLoading(true);
 
     try {
       const supabase = createClient();
       const { data, error: signInError } = await supabase.auth.signInWithPassword({
         email: emailToUse,
         password: passwordToUse,
+        options: { captchaToken: captcha.captchaToken },
       });
+      captcha.reset();
 
       if (signInError) throw signInError;
 
@@ -82,6 +92,8 @@ export default function SignInPage() {
             />
           </div>
 
+          <CaptchaField captcha={captcha} action="sign-in" theme="light" />
+
           {error && (
             <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-600">
               {error}
@@ -90,7 +102,7 @@ export default function SignInPage() {
 
           <button
             type="submit"
-            disabled={isLoading}
+            disabled={isLoading || !captcha.ready}
             className="w-full py-3 px-4 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {isLoading ? (

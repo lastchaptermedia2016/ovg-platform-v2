@@ -13,6 +13,7 @@ import {
 import { HomeBackdrop } from "./HomeBackdrop";
 import { HomeHeader } from "./HomeHeader";
 import { BrandLogo, BrandWordmark } from "./BrandMark";
+import { withPlan } from "@/lib/selfserve/plan-param";
 
 /**
  * The public homepage of the platform's own business. Every name, colour,
@@ -196,7 +197,7 @@ function Plans() {
               ))}
             </ul>
             <Link
-              href={routes.signUp}
+              href={withPlan(routes.signUp, plan.id)}
               className="mt-8 inline-flex items-center justify-center rounded-lg border border-[var(--lc-accent)] px-4 py-2.5 text-sm font-semibold transition hover:bg-[var(--lc-accent)]"
             >
               Start free preview
