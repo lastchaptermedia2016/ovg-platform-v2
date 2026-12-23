@@ -51,10 +51,20 @@ export interface PlatformBrand {
     resellerLogin: string;
   };
   /**
-   * Where visitors reach the business for done-for-you work. Null until a
-   * business address exists; the page hides the contact button while null.
+   * How visitors reach the business about done-for-you work. Each channel is
+   * optional; the page shows a button only for the channels that are set.
    */
-  contactEmail: string | null;
+  contact: {
+    email: string | null;
+    whatsapp: PhoneNumber | null;
+  };
+}
+
+export interface PhoneNumber {
+  /** E.164 form, e.g. "+27760330046". */
+  e164: string;
+  /** How the number is shown to people, e.g. "+27 76 033 0046". */
+  display: string;
 }
 
 export const PLATFORM_BRAND: PlatformBrand = {
@@ -79,8 +89,22 @@ export const PLATFORM_BRAND: PlatformBrand = {
     clientLogin: '/client-auth',
     resellerLogin: '/auth',
   },
-  contactEmail: null,
+  contact: {
+    email: 'lastchaptermedia2016@gmail.com',
+    whatsapp: { e164: '+27760330046', display: '+27 76 033 0046' },
+  },
 };
+
+/** A mailto: link, with an optional subject line filled in. */
+export function mailtoHref(email: string, subject?: string): string {
+  return subject ? `mailto:${email}?subject=${encodeURIComponent(subject)}` : `mailto:${email}`;
+}
+
+/** A WhatsApp click-to-chat link (wa.me takes the number as digits only). */
+export function whatsappHref(phone: PhoneNumber, text?: string): string {
+  const digits = phone.e164.replace(/\D/g, '');
+  return text ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}` : `https://wa.me/${digits}`;
+}
 
 /** "Lastchapter AI": the full business name, built from the wordmark. */
 export function brandName(brand: PlatformBrand = PLATFORM_BRAND): string {

@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import Link from "next/link";
-import { Check, Globe, LayoutDashboard, MessageSquareText, Mic, Sparkles, Wrench } from "lucide-react";
-import { PLATFORM_BRAND, brandName } from "@/config/platform-brand";
+import { Check, Globe, LayoutDashboard, Mail, MessageCircle, MessageSquareText, Mic, Sparkles, Wrench } from "lucide-react";
+import { PLATFORM_BRAND, brandName, mailtoHref, whatsappHref } from "@/config/platform-brand";
 import {
   CHECKOUT_CURRENCY,
   WIDGET_PLANS,
@@ -53,10 +53,20 @@ function PrimaryButton({ href, children }: { href: string; children: React.React
   );
 }
 
-function SecondaryButton({ href, children }: { href: string; children: React.ReactNode }) {
+function SecondaryButton({
+  href,
+  children,
+  external = false,
+}: {
+  href: string;
+  children: React.ReactNode;
+  /** Open in a new tab, for links that leave the site. */
+  external?: boolean;
+}) {
   return (
     <a
       href={href}
+      {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
       className="inline-flex items-center justify-center rounded-lg border border-white/40 bg-black/30 px-7 py-3 font-semibold text-[var(--lc-paper)] backdrop-blur-sm transition hover:border-white/80"
     >
       {children}
@@ -221,7 +231,8 @@ const SERVICES = [
 ] as const;
 
 function Services() {
-  const { contactEmail } = PLATFORM_BRAND;
+  const { contact } = PLATFORM_BRAND;
+  const enquiry = `Hi ${brandName()}, I'd like to talk about a website or AI assistant for my business.`;
 
   return (
     <section id="services" className="scroll-mt-24 px-4 py-20 sm:px-8">
@@ -242,9 +253,23 @@ function Services() {
           );
         })}
       </div>
-      {contactEmail && (
-        <div className="mt-10 text-center">
-          <SecondaryButton href={`mailto:${contactEmail}`}>Talk to us about a build</SecondaryButton>
+      {(contact.email || contact.whatsapp) && (
+        <div className="mt-10 flex flex-col items-center gap-4">
+          <p className="text-white/75">Tell us what you need and we&apos;ll get back to you.</p>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            {contact.whatsapp && (
+              <SecondaryButton href={whatsappHref(contact.whatsapp, enquiry)} external>
+                <MessageCircle className="mr-2 h-5 w-5" aria-hidden />
+                WhatsApp {contact.whatsapp.display}
+              </SecondaryButton>
+            )}
+            {contact.email && (
+              <SecondaryButton href={mailtoHref(contact.email, "Website or AI assistant enquiry")}>
+                <Mail className="mr-2 h-5 w-5" aria-hidden />
+                {contact.email}
+              </SecondaryButton>
+            )}
+          </div>
         </div>
       )}
     </section>
