@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { browserAppUrl, widgetEmbedHtml, widgetEmbedNextJs } from "@/lib/widget/embed-code";
 
 interface TenantSummary {
   id: string;
@@ -23,37 +24,6 @@ const PLATFORMS = [
 
 type PlatformKey = (typeof PLATFORMS)[number]["key"];
 
-function generateHtmlSnippet(tid: string): string {
-  return [
-    `<!-- OVG AI Widget — Paste before closing </body> tag -->`,
-    `<script`,
-    `  src="https://widget.ovg.co.za/loader.js"`,
-    `  data-tenant-id="${tid}"`,
-    `  async`,
-    `  defer`,
-    `></script>`,
-  ].join("\n");
-}
-
-function generateNextJsSnippet(tid: string): string {
-  return [
-    `// 1. Install: npm install @ovg/widget-loader`,
-    `// 2. Add this to your _app.tsx or layout.tsx`,
-    ``,
-    `import Script from "next/script";`,
-    ``,
-    `export default function OvgWidget() {`,
-    `  return (`,
-    `    <Script`,
-    `      src="https://widget.ovg.co.za/loader.js"`,
-    `      data-tenant-id="${tid}"`,
-    `      strategy="lazyOnload"`,
-    `    />`,
-    `  );`,
-    `}`,
-  ].join("\n");
-}
-
 export function DeploymentStudio({ tenants }: DeploymentStudioProps) {
   const [selectedTenantId, setSelectedTenantId] = useState(tenants[0]?.id ?? "");
   const [format, setFormat] = useState<SnippetFormat>("html");
@@ -65,8 +35,8 @@ export function DeploymentStudio({ tenants }: DeploymentStudioProps) {
 
   const snippetCode = selectedTenant
     ? format === "html"
-      ? generateHtmlSnippet(selectedTenant.tenant_id || selectedTenant.id)
-      : generateNextJsSnippet(selectedTenant.tenant_id || selectedTenant.id)
+      ? widgetEmbedHtml(browserAppUrl(), selectedTenant.id)
+      : widgetEmbedNextJs(browserAppUrl(), selectedTenant.id)
     : "<!-- Select a client to generate a snippet -->";
 
   async function handleCopy() {
@@ -258,9 +228,7 @@ export function DeploymentStudio({ tenants }: DeploymentStudioProps) {
               <span className="w-2.5 h-2.5 rounded-full bg-amber-500/70" />
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/70" />
               <div className="ml-3 flex-1 px-3 py-1 rounded bg-white/10 text-[10px] text-white/40 font-mono truncate">
-                {selectedTenant
-                  ? `https://${(selectedTenant.tenant_id || selectedTenant.id).slice(0, 12)}.ovg.co.za`
-                  : "https://your-site.example.com"}
+                https://your-site.example.com
               </div>
             </div>
             {/* Content */}

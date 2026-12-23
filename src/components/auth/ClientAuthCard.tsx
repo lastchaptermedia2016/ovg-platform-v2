@@ -9,6 +9,7 @@ import { authErrorMessage } from "@/lib/selfserve/signup-errors";
 import CaptchaField from "./CaptchaField";
 import { useCaptcha } from "./useCaptcha";
 import Link from "next/link";
+import { brandName } from "@/config/platform-brand";
 
 type AuthMode = 'signin' | 'signup';
 
@@ -162,18 +163,18 @@ export default function ClientAuthCard() {
             was effectively unreadable. Bumped to font-medium + a lighter cyan
             (cyan-300) so it holds contrast without competing with the H2. */}
         <span className="block px-4 text-balance text-[10px] sm:whitespace-nowrap md:text-[11px] font-mono font-medium text-cyan-300 tracking-[0.18em] leading-relaxed">
-          System Ready: ZEEDER AI client platform
+          System Ready: {brandName()} client platform
         </span>
       </div>
 
       <div className="flex flex-col items-center">
         {/* Compact Logo Capsule — REMOVED.
-            The card previously repeated the `ZEEDER engage` wordmark that the
-            page header already renders 40px above (page.tsx:36-41). Three brand
+            The card previously repeated the wordmark that the page header
+            already renders 40px above (see client-auth/page.tsx). Three brand
             impressions in one viewport was redundant, and the card's pill used
             blue-400 for `engage` while the header used cyan-400 — the same word
             in two different hues, which read as a rendering bug rather than
-            deliberate emphasis. `ZEEDER engage` now appears exactly once, in
+            deliberate emphasis. The wordmark now appears exactly once, in
             the header, as the single brand anchor.
 
             Spacing: the pill carried `mb-6`, so removing it would have pulled

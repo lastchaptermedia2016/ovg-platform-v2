@@ -376,7 +376,7 @@ describe('POST /api/resellers/scrape-brand — hardening', () => {
       expect(init.redirect).toBe('error');
       expect(init.cache).toBe('no-store');
       expect(init.signal).toBeDefined();
-      expect(init.headers['User-Agent']).toContain('OVG-BrandScraper/1.0');
+      expect(init.headers['User-Agent']).toContain('BrandScraper/1.0');
       expect(init.headers.Accept).toContain('text/html');
     });
   });

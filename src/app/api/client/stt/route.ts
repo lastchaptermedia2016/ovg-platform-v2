@@ -22,6 +22,7 @@ import { resolveClientTenant } from '@/lib/client/resolveClientTenant';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { estimateWavDurationMs } from '@/lib/voice/transcoder';
 import { logVoiceSession } from '@/lib/voice/voice-logger';
+import { PLATFORM_VOCABULARY } from '@/lib/ai/stt-vocabulary';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,29 +44,17 @@ const ALLOWED_MIME = new Set<string>([
   'audio/mpeg',
 ]);
 
-/** Static platform anchors — Whisper prompt bias toward the real ecosystem. */
+/**
+ * Client-console anchors: the shared platform vocabulary plus the console's
+ * own words. No platform brand is hardcoded here (see stt-vocabulary.ts).
+ */
 const STATIC_ANCHORS = [
-  'Zeeder',
-  'Zeeder Engage',
-  'Omniverge Global',
-  'OVG',
-  'chat widget',
-  'AI assistant',
-  'push-to-talk',
-  'PTT',
-  'Supabase',
-  'Next.js',
+  ...PLATFORM_VOCABULARY,
   'concierge',
   'client',
   'reseller',
   'dashboard',
   'branding studio',
-];
-
-/** Phonetic-deflection lines keep acoustic misreads anchored to real brands. */
-const PHONETIC_DEFLECTION = [
-  'Zeta, Cedar, or Zita in a client-name context refers to the brand Zeeder.',
-  'OVG platform: tenants, clients, resellers, dashboard, branding studio.',
 ];
 
 // ──────────────────────────── Rate Limiter ───────────────────────────────
@@ -162,7 +151,7 @@ async function fetchTenantBrandName(tenantId: string): Promise<string | null> {
 /** Build the Whisper `prompt` bias string (kept under Groq's 224-token ceiling). */
 function buildVocabularyBoost(brandName: string | null): string {
   const anchors = brandName ? [brandName, ...STATIC_ANCHORS] : [...STATIC_ANCHORS];
-  return [...anchors, ...PHONETIC_DEFLECTION].join(', ');
+  return [...new Set(anchors)].join(', ');
 }
 
 /**

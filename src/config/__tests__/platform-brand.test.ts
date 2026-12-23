@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { isValidHexColor } from '@/lib/colors';
-import { PLATFORM_BRAND, brandName, mailtoHref, whatsappHref } from '../platform-brand';
+import { PLATFORM_BRAND, assistantName, brandName, mailtoHref, whatsappHref } from '../platform-brand';
 
 const PUBLIC_DIR = join(process.cwd(), 'public');
 
@@ -15,6 +15,11 @@ function pngSize(path: string): { width: number; height: number } {
 describe('PLATFORM_BRAND', () => {
   it('builds the business name from the wordmark', () => {
     expect(brandName()).toBe('Lastchapter AI');
+  });
+
+  it('names the built-in assistant with a person name, not a brand', () => {
+    expect(assistantName()).toBe('Hannah');
+    expect(assistantName()).not.toMatch(/zeeder|pierre|omniverge|ovg|lastchapter/i);
   });
 
   it('holds valid hex colours', () => {

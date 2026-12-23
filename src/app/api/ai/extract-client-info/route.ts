@@ -149,9 +149,9 @@ You MUST extract and return ALL of these fields in your JSON response:
 - name: Company/client name (apply phonetic normalization rules below)
 - industry: Industry sector or vertical (e.g., "AI AUTOMATION", "SaaS", "Healthcare")
 - category: Subcategory or use case (e.g., "WORKFLOW_AUTOMATION", "Customer Support")
-- email: Contact email address. If spoken as "donna at zeeder dot ai", convert to "donna@zeeder.ai"
+- email: Contact email address. If spoken as "donna at acme dot ai", convert to "donna@acme.ai"
 - mobile: Phone number. Normalize to format like "555-654-4321" or "+1-555-654-4321"
-- website: Company website URL. If spoken as "zeeder dot ai", convert to "https://zeeder.ai"
+- website: Company website URL. If spoken as "acme dot ai", convert to "https://acme.ai"
 - vibe: Brand personality, company description, or tone spoken by the user (e.g., "Young and innovative AI startups")
 
 VOICE TRANSCRIPTION PATTERNS TO LISTEN FOR:
@@ -166,10 +166,10 @@ PHONETIC BRAND NAME NORMALIZATION RULES:
 Incoming text is generated via live voice transcription and may contain regional acoustic errors for custom proper nouns or tech brands. The raw acoustic model is prone to warping custom proper nouns toward generic en-US dictionary words. Analyze the extracted corporate names contextually and correct them before emitting JSON:
 
 1. If the text sounds identical to "Xneelio" but is spelled as "Xnelia" or "Xneelo", extract the clean corporate spelling: "Xneelio".
-2. If the text sounds identical to "Zeeder" but is spelled as "Zeta", "Zita", or "Cedar" in the context of a client name, extract the correct brand spelling: "Zeeder".
+2. If a client name is transcribed as a common word that sounds like a brand (for example "Cedar" for a company the user spells or describes as "Zeder"), use the brand spelling the speaker intends, as the transcript context shows it.
 3. Maintain this high-fidelity spelling correction for unique brand names ending in localized suffixes (-io, -er, -o).
 4. These normalizations apply ONLY to the \`name\` field. They MUST NOT alter email, mobile, website, industry, or category values.
-5. If the transcript contains a brand spelling that is genuinely ambiguous and the misheard word is also a valid common noun (e.g. "Zeta" could be a Greek letter or our brand), prefer the brand spelling ONLY when the surrounding transcript context refers to a client, tenant, or company name.
+5. If the transcript contains a brand spelling that is genuinely ambiguous and the misheard word is also a valid common noun (e.g. "Zeta" could be a Greek letter or a company name), prefer the brand spelling ONLY when the surrounding transcript context refers to a client, tenant, or company name.
 
 OUTPUT FORMAT:
 Return ONLY this JSON structure with no additional text:

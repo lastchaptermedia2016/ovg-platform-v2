@@ -236,12 +236,10 @@ const ChatWidget = ({
 
   // ── Brand Identity (strict precedence, no hardcoded leak) ──────────
   // 1. branding prop (canonical studio config)
-  // 2. Generic placeholder when branding exists but fields are empty
-  // 3. "Omniverge Global" legacy fallback ONLY when branding prop is absent
-  const displayBrandName =
-    branding?.brandName ??
-    (branding ? "AI Assistant" : "Omniverge Global");
-  const displayLogoUrl = branding?.logoUrl ?? (!branding ? "/images/omnivergeglobal.svg" : null);
+  // 2. Generic placeholder otherwise. The widget is white-label: it never
+  //    falls back to a platform or provider brand.
+  const displayBrandName = branding?.brandName || "AI Assistant";
+  const displayLogoUrl = branding?.logoUrl ?? null;
   // Launcher orb logo fallback: when the tenant logo cannot load inside the
   // 56px bubble, fall back to the default concierge icon. The failed flag is
   // stored together with the URL it applies to and reset during render when

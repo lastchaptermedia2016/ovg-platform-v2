@@ -91,14 +91,14 @@ export function ClientSystemModal({
       className="fixed inset-0 z-[9999] flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Zeeder system"
+      aria-label="System"
     >
       {/* Backdrop — clicking it dismisses the modal instantly. */}
       <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
 
       <div className="relative w-full max-w-md rounded-2xl border border-white/10 bg-slate-950/95 p-5 shadow-[0_0_50px_rgba(0,229,255,0.15)]">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-white font-agrandir">Zeeder System</h2>
+          <h2 className="text-sm font-semibold text-white font-agrandir">System</h2>
           <button
             type="button"
             onClick={onClose}

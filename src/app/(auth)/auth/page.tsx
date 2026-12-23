@@ -8,13 +8,16 @@ import { resolveClientTenant } from '@/lib/client/resolveClientTenant';
 import { motion } from 'framer-motion';
 import CaptchaField from '@/components/auth/CaptchaField';
 import { useCaptcha } from '@/components/auth/useCaptcha';
+import { PLATFORM_BRAND, assistantName, brandName } from '@/config/platform-brand';
+
+const PLATFORM_NAME = brandName();
 
 // Production Excellence: Stable Neural Link Messages
 const NEURAL_MESSAGES = [
-  "ZEEDER AI: Neural Link establishing secure connection...",
-  "Hannah: Preparing your ZEEDER AI workspace...",
-  "AI Core: Optimizing ZEEDER AI platform...",
-  "System Ready: ZEEDER AI reseller platform awaits..."
+  `${PLATFORM_NAME}: Neural Link establishing secure connection...`,
+  `${assistantName()}: Preparing your ${PLATFORM_NAME} workspace...`,
+  `AI Core: Optimizing ${PLATFORM_NAME} platform...`,
+  `System Ready: ${PLATFORM_NAME} reseller platform awaits...`
 ];
 
 export default function AuthPage() {
@@ -305,10 +308,10 @@ export default function AuthPage() {
       {/* Production Excellence: Fixed Branding Header */}
       <header className="fixed top-0 left-0 right-0 z-20 bg-black/40 backdrop-blur-md border-b border-white/10">
         <div className="max-w-7xl mx-auto px-6 py-3 flex justify-between items-center">
-          {/* Left Branding: POWERED BY PIERRE AI */}
+          {/* Left Branding: the platform wordmark (src/config/platform-brand.ts) */}
           <div className="flex items-center space-x-2">
             <span className="text-white/60 text-[10px] font-light tracking-wider uppercase">
-              POWERED BY PIERRE
+              POWERED BY {PLATFORM_BRAND.wordmark.lead}
             </span>
             <motion.span
               animate={{
@@ -322,14 +325,14 @@ export default function AuthPage() {
               }}
               className="text-[#FFD700] text-[10px] font-bold tracking-wider uppercase drop-shadow-[0_0_15px_rgba(255,215,0,0.5)]"
             >
-              AI
+              {PLATFORM_BRAND.wordmark.accent}
             </motion.span>
           </div>
 
-          {/* Right Branding: ZEEDER AI RESELLER */}
+          {/* Right Branding: platform name + RESELLER */}
           <div className="flex items-center space-x-4">
             <span className="text-white/80 text-[10px] font-medium tracking-wider uppercase">
-              ZEEDER AI
+              {PLATFORM_NAME}
             </span>
             <div className="w-px h-3 bg-white/20" />
             <span className="text-cyan-400 text-[10px] font-bold tracking-wider uppercase">
@@ -345,7 +348,7 @@ export default function AuthPage() {
           <div className="p-8 text-center">
             <div className="mb-6">
               <div className="px-12 py-4 bg-gradient-to-br from-cyan-400 to-blue-600 rounded-full mx-auto flex items-center justify-center shadow-lg shadow-cyan-400/50">
-                <span className="text-white font-bold tracking-widest">ZEEDER AI</span>
+                <span className="text-white font-bold tracking-widest uppercase">{PLATFORM_NAME}</span>
               </div>
             </div>
             <motion.div

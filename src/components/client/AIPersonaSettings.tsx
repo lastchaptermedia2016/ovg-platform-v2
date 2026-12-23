@@ -369,7 +369,7 @@ export default function AIPersonaSettings() {
             type="text"
             value={formState.name}
             onChange={(e) => updateName(e.target.value)}
-            placeholder="e.g., Zeeder, Hannah, Alex"
+            placeholder="e.g., Hannah, Alex, Sam"
             className="w-full bg-slate-900/50 border border-slate-800/80 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 transition-all"
           />
           <p className="text-[10px] text-slate-500 mt-0.5">

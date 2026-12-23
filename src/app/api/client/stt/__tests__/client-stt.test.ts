@@ -173,7 +173,8 @@ describe('POST /api/client/stt', () => {
     const body = (await res.json()) as { text?: string };
     expect(body.text).toBe('hello world');
     expect(lastGroqPrompt).toContain('Acme');
-    expect(lastGroqPrompt).toContain('Zeeder');
+    expect(lastGroqPrompt).toContain('Hannah');
+    expect(lastGroqPrompt).not.toMatch(/zeeder|omniverge|\bovg\b/i);
 
     // Anti-hallucination decoding params: greedy (temperature 0) + English-pinned.
     expect(lastGroqArgs.temperature).toBe(0);

@@ -19,6 +19,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getTenantBySlug } from '@/core/tenant/db';
 import { isAnonRateLimited } from '@/lib/rate-limit/tenant-rate-limit';
 import { buildSystemPrompt, type KnowledgeEntry } from '@/lib/ai/system-prompt-builder';
+import { describeTenantPromptProfileFailure, loadTenantPromptProfile } from '@/core/tenant/prompt-profile';
 import { getTenantKnowledgeContext, type KnowledgeItem } from '@/lib/reseller/tenant-knowledge-engine';
 
 function clientIp(req: NextRequest): string {
@@ -41,8 +42,8 @@ function clientIp(req: NextRequest): string {
 function sanitizeOngoingResponse(responseText: string, messageCount: number): string {
   if (messageCount > 2) {
     // Matches greetings like:
-    //   "Hey there! I'm Zeeder's virtual assistant. What can I help you with today?"
-    //   "Hello! I'm Demo Business's virtual assistant, powered by Zeeder technology."
+    //   "Hey there! I'm Demo Business's virtual assistant. What can I help you with today?"
+    //   "Hello! I'm Demo Business's virtual assistant, powered by Acme Digital."
     //   "Hi! I'm Acme's AI assistant. How can I help?"
     const introPattern =
       /^(?:Hey there!|Hello!|Hi!)\s+I'm\s+[^.!?]+(?:assistant|virtual assistant)[^.!?]*[.!?]\s*(?:What can I help you with(?: today)?[?!]\s*)?/i;
@@ -164,17 +165,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unknown tenant' }, { status: 404 });
     }
 
-    // Fetch widget_config separately since getTenantBySlug doesn't include it
-    let widgetConfig: Record<string, unknown> | null = null;
-    try {
-      const { data: tenantFullData } = await supabaseAdmin
-        .from('tenants')
-        .select('widget_config')
-        .eq('id', tenant.id)
-        .maybeSingle();
-      widgetConfig = tenantFullData?.widget_config as Record<string, unknown> || null;
-    } catch {
-      // widget_config is optional
+    // The reply is built from the tenant's prompt profile (identity, persona,
+    // widget config and the reseller credited as provider), the same loader
+    // every other AI route uses. A failed lookup is reported, never answered
+    // with a nameless generic prompt.
+    const profileResult = await loadTenantPromptProfile(supabaseAdmin, tenant.id);
+    if (!profileResult.ok) {
+      console.error(
+        '[widget/chat/process] tenant prompt profile unavailable:',
+        describeTenantPromptProfileFailure(profileResult),
+      );
+      return NextResponse.json({ error: 'Assistant is unavailable right now' }, { status: 503 });
     }
 
     // ── Knowledge Base Fetch (optional) ────────────────────────────────
@@ -205,17 +206,7 @@ export async function POST(request: NextRequest) {
     // - Behavioral boundaries (no client/admin escalation)
     // - Custom product catalog from knowledge base
     const systemPrompt = buildSystemPrompt(
-      {
-        id: tenant.id,
-        tenant_id: tenant.tenant_id,
-        name: tenant.name,
-        system_prompt: tenant.system_prompt,
-        preferred_voice: tenant.preferred_voice,
-        pricing_tier_key: tenant.pricing_tier_key,
-        show_ovg_branding: tenant.show_ovg_branding,
-        branding_colors: tenant.branding_colors as Record<string, unknown>,
-        widget_config: widgetConfig,
-      },
+      profileResult.profile,
       {}, // No client branding for public widget
       {}, // No memories for anonymous visitors
       'public', // ← PUBLIC SURFACE BOUNDARY

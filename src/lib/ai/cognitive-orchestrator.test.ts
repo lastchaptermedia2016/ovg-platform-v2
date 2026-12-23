@@ -121,8 +121,9 @@ describe('validateIntent (the Critic)', () => {
 });
 
 describe('SYSTEM_PROMPT', () => {
-  it('encodes the Zeeder Lead Architect identity and production excellence mandate', () => {
-    expect(SYSTEM_PROMPT).toContain('Zeeder');
+  it('encodes the assistant\'s Lead Architect identity and production excellence mandate', () => {
+    expect(SYSTEM_PROMPT).toContain('You are Hannah,');
+    expect(SYSTEM_PROMPT).not.toMatch(/zeeder|lastchapter/i);
     expect(SYSTEM_PROMPT).toContain('Lead Architect');
     expect(SYSTEM_PROMPT).toContain('PRODUCTION EXCELLENCE');
   });

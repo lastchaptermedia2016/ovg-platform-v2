@@ -15,8 +15,13 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import type { TenantBrandingInput } from '@/lib/ai/system-prompt-builder';
 
+/**
+ * `provider` embeds the tenant's reseller name (through the one foreign key
+ * tenants.reseller_id -> resellers.id). It is the brand the assistant may
+ * name as its provider ("powered by ...") when the tenant shows the badge.
+ */
 export const TENANT_PROMPT_PROFILE_COLUMNS =
-  'id, tenant_id, name, branding_colors, system_prompt, preferred_voice, voice_id, pricing_tier_key, show_ovg_branding, widget_config';
+  'id, tenant_id, name, branding_colors, system_prompt, preferred_voice, voice_id, pricing_tier_key, show_ovg_branding, widget_config, provider:resellers!tenants_reseller_id_fkey(name)';
 
 /** JSONB columns: older rows may hold a JSON string; anything else reads as empty. */
 const jsonObject = z.preprocess((value) => {
@@ -46,6 +51,8 @@ const TenantPromptProfileSchema = z.object({
   pricing_tier_key: z.string().nullish(),
   show_ovg_branding: z.boolean().nullish(),
   widget_config: jsonObject.optional(),
+  // Null when the caller cannot read the reseller row (RLS) or the tenant has none.
+  provider: z.object({ name: z.string() }).nullish().catch(null),
 });
 
 export type TenantPromptProfile = z.infer<typeof TenantPromptProfileSchema> & TenantBrandingInput;

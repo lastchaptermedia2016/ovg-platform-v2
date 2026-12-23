@@ -111,8 +111,8 @@ export function ClientPolicyManager({
       {/* Branding Switch */}
       <div className="flex items-center justify-between p-4 bg-slate-950/40 border border-white/10 rounded-lg" style={{ backdropFilter: 'blur(12px)' }}>
         <div>
-          <h4 className="font-medium text-white">Show OVG Branding</h4>
-          <p className="text-sm text-white/70">Display OGV branding elements on this client&apos;s interface</p>
+          <h4 className="font-medium text-white">Show &ldquo;Powered by&rdquo; credit</h4>
+          <p className="text-sm text-white/70">Let this client&apos;s assistant say it is powered by your business when visitors ask</p>
         </div>
         <div className="flex items-center gap-3">
           <span

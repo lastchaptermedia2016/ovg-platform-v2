@@ -8,7 +8,7 @@ export async function GET(request: Request) {
   // Only a slug or UUID can ever name a tenant; anything else gets the same
   // console error as a missing id and is never written into the script.
   if (!isValidTenantIdentifier(tenantId)) {
-    return new NextResponse('console.error("OVG Widget: Missing tenant ID");', {
+    return new NextResponse('console.error("Chat widget: Missing tenant ID");', {
       headers: { "Content-Type": "application/javascript" },
     });
   }

@@ -2290,7 +2290,7 @@ export function ClientBrandingStudio({
               value={config.brandName}
               onChange={(e) => updateConfig('brandName', e.target.value)}
               className="w-full bg-black/30 border border-white/20 rounded px-3 py-2 text-xs text-white focus:border-[#0097b2] outline-none"
-              placeholder="Omniverge Global"
+              placeholder="Your business name"
             />
           </div>
         </div>

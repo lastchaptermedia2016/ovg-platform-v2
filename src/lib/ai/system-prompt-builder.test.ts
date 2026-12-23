@@ -20,3 +20,61 @@ describe('buildSystemPrompt: prices only from the knowledge base', () => {
     expect(prompt).not.toContain('Quote pricing in both USD ($) and ZAR (R) when relevant.');
   });
 });
+
+describe('buildSystemPrompt: white-label provider branding', () => {
+  const OLD_BRANDS = /zeeder|omniverge|\bovg\b|pierre ai/i;
+
+  it('names no hardcoded platform brand on either surface', () => {
+    for (const surface of ['public', 'client'] as const) {
+      const prompt = buildSystemPrompt({ name: 'Levers & Locks' }, {}, {}, surface, []);
+      expect(prompt).not.toMatch(OLD_BRANDS);
+      expect(prompt).not.toContain('Lastchapter');
+    }
+  });
+
+  it('credits the reseller when the tenant shows the "Powered by" badge', () => {
+    const prompt = buildSystemPrompt(
+      { name: 'Levers & Locks', show_ovg_branding: true, provider: { name: 'Acme Digital' } },
+      {},
+      {},
+      'public',
+      [],
+    );
+    expect(prompt).toContain('powered by Acme Digital');
+  });
+
+  it('names no provider when the badge is off', () => {
+    const prompt = buildSystemPrompt(
+      { name: 'Levers & Locks', show_ovg_branding: false, provider: { name: 'Acme Digital' } },
+      {},
+      {},
+      'public',
+      [],
+    );
+    expect(prompt).not.toContain('Acme Digital');
+    expect(prompt).toContain('Do not name the company that provides the technology');
+  });
+
+  it('introduces the client co-pilot by the assistant name and the reseller as provider', () => {
+    const prompt = buildSystemPrompt(
+      { name: 'Levers & Locks', provider: { name: 'Acme Digital' } },
+      {},
+      {},
+      'client',
+      [],
+    );
+    expect(prompt).toContain('You are Hannah, an authentic, warm, and supportive AI co-pilot');
+    expect(prompt).toContain('a client of "Acme Digital"');
+  });
+
+  it('lets the caller override the provider name', () => {
+    const prompt = buildSystemPrompt(
+      { name: 'Levers & Locks', provider: { name: 'Acme Digital' } },
+      { resellerName: 'Other Co' },
+      {},
+      'client',
+      [],
+    );
+    expect(prompt).toContain('a client of "Other Co"');
+  });
+});

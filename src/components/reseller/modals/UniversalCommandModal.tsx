@@ -11,6 +11,7 @@ import { ReviewSubmitStep } from './client-creation/ReviewSubmitStep';
 import { INITIAL_FORM_STATE, INITIAL_VOICE_ENTRY_DATA, STEP_VOICE_PROMPTS, getMissingRequiredFields, getRepromptMessage } from './client-creation/constants';
 import { classifyVibeInput, MIN_VIBE_LENGTH } from './client-creation/vibe-gating';
 import type { DraftData, FormState, ReviewData, VoiceEntryData, VoiceEntryStep, VoiceStepOutcome } from './client-creation/types';
+import { PLATFORM_BRAND } from '@/config/platform-brand';
 
 function triggerHapticFeedback(): void {
   if (typeof navigator !== "undefined" && navigator.vibrate) {
@@ -1230,7 +1231,7 @@ export function UniversalCommandModal({ onClose, resellerSlug, onClientCreated, 
             Cancel
           </button>
           <div className="text-[10px] text-white/30 uppercase tracking-widest font-light">
-            POWERED BY PIERRE <span className="animate-heartbeat-pulse text-cyan-400">AI</span>
+            POWERED BY {PLATFORM_BRAND.wordmark.lead} <span className="animate-heartbeat-pulse text-cyan-400">{PLATFORM_BRAND.wordmark.accent}</span>
           </div>
         </div>
       </div>

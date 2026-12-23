@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import Groq from 'groq-sdk';
 import { z } from 'zod';
 import { gateSignedInAiRoute } from '@/lib/security/ai-route-gate';
+import { assistantName, brandName } from '@/config/platform-brand';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,7 +60,7 @@ export async function POST(request: NextRequest) {
 
     const { command } = validation.data;
 
-    const SYSTEM_PROMPT = `You are "Hannah," the AI Voice Assistant for OVG Platform's Branding Studio.
+    const SYSTEM_PROMPT = `You are "${assistantName()}," the AI Voice Assistant for the ${brandName()} Branding Studio.
 
 Parse the user's spoken design command and return a structured action.
 

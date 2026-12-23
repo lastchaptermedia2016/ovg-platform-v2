@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { browserAppUrl, widgetEmbedHtml } from '@/lib/widget/embed-code';
 
 type InstallState =
   | { kind: 'loading' }
@@ -48,9 +49,7 @@ export default function InstallWidgetCard({ tenantId }: { tenantId: string }) {
         if (live !== true) return { kind: 'preview' };
       }
 
-      const appUrl = process.env.NEXT_PUBLIC_APP_URL || window.location.origin;
-      const src = `${appUrl}/widget/embed?tenant=${encodeURIComponent(String(tenant.id))}`;
-      return { kind: 'live', embedCode: `<script src="${src}" async></script>` };
+      return { kind: 'live', embedCode: widgetEmbedHtml(browserAppUrl(), String(tenant.id)) };
     };
 
     load()

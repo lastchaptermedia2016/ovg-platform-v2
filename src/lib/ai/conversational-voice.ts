@@ -1,14 +1,14 @@
 /**
  * @file conversational-voice.ts
  *
- * ZEEDER Persona & Conversational Voice Guidelines.
+ * Assistant Persona & Conversational Voice Guidelines.
  *
  * Single source of truth for the "humanlike" voice contract applied to every
  * summary the client command processor returns (LLM-generated or deterministic
  * template). Consumed by:
  *   - `@/lib/ai/system-prompt-builder` — injects {@link ZEEDER_VOICE_GUIDELINES}
  *     into the hydrated LLM system prompt so the model writes summaries in the
- *     ZEEDER voice from the first token.
+ *     assistant's voice from the first token.
  *   - `/api/client/process-command` — uses {@link humanizeSummary} to
  *     post-process model output (strip ellipses / trailing dots / mechanical
  *     openers) and {@link buildActionSummary} / {@link buildNavigationSummary}
@@ -22,13 +22,13 @@
 // ──────────────────────── LLM Prompt Block ────────────────────────
 
 /**
- * The ZEEDER persona voice contract, injected verbatim into the LLM system
+ * The assistant persona voice contract, injected verbatim into the LLM system
  * prompt. Kept in a single exported constant so the prompt and the runtime
  * normalizer can never drift apart.
  */
 export const ZEEDER_VOICE_GUIDELINES = [
   '',
-  '=== ZEEDER PERSONA & CONVERSATIONAL VOICE GUIDELINES ===',
+  '=== ASSISTANT PERSONA & CONVERSATIONAL VOICE GUIDELINES ===',
   'These rules govern the "summary" field of your response. The summary is read out loud by Text-to-Speech, so it must sound like a warm human concierge, never like a machine.',
   '',
   '1. MANDATORY CONTRACTIONS: Always write naturally with contractions — "I\'m", "we\'ll", "let\'s", "it\'s", "you\'d", "we\'re", "didn\'t", "I\'ll". Never emit the uncontracted forms ("I am", "we will", "it is", "do not").',

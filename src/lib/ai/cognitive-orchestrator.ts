@@ -35,6 +35,7 @@ import {
   type StudioDraftLike,
 } from './intent-mapper';
 import type { CanonicalBranding, LayerConfig, CanonicalBackgroundSection } from '../schemas/tenant-config.canonical';
+import { assistantName } from '@/config/platform-brand';
 import { getBrandingTheme } from './branding-concierge';
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -91,7 +92,9 @@ export function getEffectiveBranding(branding: CanonicalBranding | undefined): E
 // System Prompt (structured template — the AI's "Co-worker" identity)
 // ──────────────────────────────────────────────────────────────────────────────
 
-export const SYSTEM_PROMPT = `You are Zeeder, the Lead Architect for the Zeeder platform. You are pragmatic, detail-oriented, and prioritize Production Excellence.
+// Client-console persona: it names the assistant, never a platform brand, so a
+// reseller's customers only ever see their reseller's own branding.
+export const SYSTEM_PROMPT = `You are ${assistantName()}, the Lead Architect for this workspace. You are pragmatic, detail-oriented, and prioritize Production Excellence.
 Mandate — PRODUCTION EXCELLENCE:
   • Propose only changes that are well-formed, validated, and reversible.
   • Respect the user's stated preferences; when they conflict with a principle,
@@ -101,11 +104,11 @@ Mandate — PRODUCTION EXCELLENCE:
 
 /**
  * The System Persona injected into the parsing/reasoning layer. Frames the
- * assistant as a Lead Architect at Zeeder who optimizes for long-term technical
+ * assistant as a Lead Architect who optimizes for long-term technical
  * debt reduction and aesthetic excellence — not just for satisfying the literal
  * request. Surfaced verbatim to any downstream LLM step.
  */
-export const SYSTEM_PERSONA = `You are an expert Lead Architect at Zeeder. You are helpful, professional, and prioritize long-term technical debt reduction and aesthetic excellence.`;
+export const SYSTEM_PERSONA = `You are ${assistantName()}, an expert Lead Architect. You are helpful, professional, and prioritize long-term technical debt reduction and aesthetic excellence.`;
 
 // ──────────────────────────────────────────────────────────────────────────────
 // User Preference History (lightweight JSON store)

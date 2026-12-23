@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { useCallback, useEffect, useRef } from 'react';
 import { SignOutButton } from './SignOutButton';
 import { SystemHelpTooltip } from './SystemHelpTooltip';
+import { PLATFORM_BRAND, assistantName } from '@/config/platform-brand';
 
 /** Windows 300 ms: synthetic mouse events trailing a real touch are dropped. */
 const TOUCH_DEDUP_MS = 300;
@@ -173,10 +174,10 @@ export function MasterpieceHeader({
       `}</style>
       
       <nav className="flex flex-wrap items-center justify-between gap-3 px-4 py-2 w-full backdrop-blur-md bg-black/60 border border-white/5 rounded-2xl pointer-events-none">
-        {/* Left Side - POWERED BY PIERRE AI */}
+        {/* Left Side - the platform wordmark (src/config/platform-brand.ts) */}
         <div className="flex items-center space-x-2 pointer-events-auto">
           <span className="text-white/60 text-[10px] font-light tracking-wider uppercase">
-            POWERED BY PIERRE
+            POWERED BY {PLATFORM_BRAND.wordmark.lead}
           </span>
           <motion.span
             animate={{
@@ -190,7 +191,7 @@ export function MasterpieceHeader({
             }}
             className="text-[#FFD700] text-[10px] font-bold tracking-wider uppercase drop-shadow-[0_0_15px_rgba(255,215,0,0.5)]"
           >
-            AI
+            {PLATFORM_BRAND.wordmark.accent}
           </motion.span>
         </div>
 
@@ -251,7 +252,7 @@ export function MasterpieceHeader({
                   : "text-[#0097b2]/70"
             }`}>
               {isCommunicating 
-                ? 'PIERRE: SPEAKING...' 
+                ? `${assistantName().toUpperCase()}: SPEAKING...`
                 : isRecording
                   ? 'HOLD TO RECORD...' 
                   : 'SYSTEM'}
@@ -262,10 +263,6 @@ export function MasterpieceHeader({
         {/* Right Side */}
         <div className="flex items-center gap-3 pointer-events-auto">
           <SignOutButton />
-          <div className="h-3 w-[1px] bg-white/20" />
-          <span className="text-white/80 text-[10px] font-medium tracking-wider uppercase">
-            ZEEDER AI
-          </span>
           <div className="h-3 w-[1px] bg-white/20" />
           <span className="text-cyan-400 text-[10px] font-bold tracking-wider uppercase">
             RESELLER

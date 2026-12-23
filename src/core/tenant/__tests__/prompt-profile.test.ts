@@ -46,6 +46,21 @@ describe('loadTenantPromptProfile', () => {
     expect(result).toEqual({ ok: true, profile: ROW });
   });
 
+  it('embeds the reseller name as the provider the assistant may credit', async () => {
+    expect(TENANT_PROMPT_PROFILE_COLUMNS).toContain('provider:resellers!tenants_reseller_id_fkey(name)');
+    const { supabase } = client(
+      Promise.resolve({ data: { ...ROW, provider: { name: 'Acme Digital' } }, error: null }),
+    );
+    const result = await loadTenantPromptProfile(supabase, TENANT_ID);
+    expect(result.ok && result.profile.provider).toEqual({ name: 'Acme Digital' });
+  });
+
+  it('reads an unreadable provider row as null rather than failing the profile', async () => {
+    const { supabase } = client(Promise.resolve({ data: { ...ROW, provider: 'oops' }, error: null }));
+    const result = await loadTenantPromptProfile(supabase, TENANT_ID);
+    expect(result.ok && result.profile.provider).toBeNull();
+  });
+
   it('names preferred_voice among the columns the prompt needs', () => {
     expect(TENANT_PROMPT_PROFILE_COLUMNS.split(',').map((c) => c.trim())).toContain('preferred_voice');
   });
