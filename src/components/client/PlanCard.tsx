@@ -8,9 +8,9 @@ import {
   formatPrice,
   getBillingState,
   postBilling,
+  type BillingCardState,
   type BillingPackOption,
   type BillingPlanOption,
-  type BillingStateView,
 } from '@/lib/billing/client-api';
 
 /**
@@ -23,7 +23,18 @@ import {
 type Load =
   | { kind: 'loading' }
   | { kind: 'error'; message: string }
-  | { kind: 'ready'; state: BillingStateView };
+  | { kind: 'ready'; state: BillingCardState };
+
+/**
+ * What the card says when the plan can't be loaded. Fixed wording by HTTP
+ * status, so a server message is never shown as it is.
+ */
+function loadErrorMessage(err: unknown): string {
+  const status = err instanceof BillingApiError ? err.status : 0;
+  if (status === 401) return 'Your session has ended. Please sign in again to see this plan.';
+  if (status === 403 || status === 404) return "This plan isn't available to your sign-in.";
+  return 'We could not load this plan. Please reload the page.';
+}
 
 /** An action waiting for its second click. */
 interface Pending {
@@ -67,10 +78,7 @@ export default function PlanCard({ tenantId }: { tenantId: string }) {
       const state = await getBillingState(tenantId);
       setLoad({ kind: 'ready', state });
     } catch (err) {
-      setLoad({
-        kind: 'error',
-        message: err instanceof BillingApiError ? err.message : 'We could not load your plan. Please reload the page.',
-      });
+      setLoad({ kind: 'error', message: loadErrorMessage(err) });
     }
   }, [tenantId]);
 
@@ -82,13 +90,7 @@ export default function PlanCard({ tenantId }: { tenantId: string }) {
         if (!cancelled) setLoad({ kind: 'ready', state });
       })
       .catch((err: unknown) => {
-        if (!cancelled) {
-          setLoad({
-            kind: 'error',
-            message:
-              err instanceof BillingApiError ? err.message : 'We could not load your plan. Please reload the page.',
-          });
-        }
+        if (!cancelled) setLoad({ kind: 'error', message: loadErrorMessage(err) });
       });
     return () => {
       cancelled = true;
@@ -131,10 +133,15 @@ export default function PlanCard({ tenantId }: { tenantId: string }) {
   }
 
   const s = load.state;
-  if (s.managed) {
+  if (s.view === 'managed') {
+    const provider = s.providerName ?? 'your provider';
     return (
       <Shell>
-        <p className="mt-3 text-sm text-zinc-300">Your plan is looked after by your provider.</p>
+        <p className="mt-3 text-sm text-zinc-300">
+          {s.viewer === 'staff'
+            ? `This client's plan is managed by ${provider}, so there is nothing for the client to choose or pay here.`
+            : `Your plan is looked after by ${provider}.`}
+        </p>
       </Shell>
     );
   }
@@ -243,7 +250,13 @@ export default function PlanCard({ tenantId }: { tenantId: string }) {
         {hasPlan && card && <p className="text-xs text-zinc-400">Paying with {card}{s.card.exp ? `, expires ${s.card.exp}` : ''}.</p>}
       </div>
 
-      {!owner && <p className="mt-3 text-xs text-zinc-400">Only the account owner can change the plan.</p>}
+      {!owner && (
+        <p className="mt-3 text-xs text-zinc-400">
+          {s.viewer === 'staff'
+            ? "This is the client's own plan. Only the client's account owner can change it."
+            : 'Only the account owner can change the plan.'}
+        </p>
+      )}
 
       {notice && (
         <p className={`mt-3 text-xs ${notice.tone === 'ok' ? 'text-emerald-300' : 'text-red-400'}`}>{notice.text}</p>
