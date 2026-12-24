@@ -42,6 +42,13 @@ vi.mock('@/lib/ai/voice-config-resolver', () => ({
 
 // ── Access gate dependencies: an anonymous visitor of an active tenant ──
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: {} }));
+// Voice metering: a tenant whose account still has voice time (see
+// voice-metering.test.ts for the caps themselves).
+vi.mock('@/lib/billing/usage', () => ({
+  checkVoiceAllowance: vi.fn().mockResolvedValue({ ok: true, accountId: null, capped: false }),
+  meterWidgetVoice: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('@/lib/billing/usage-alerts', () => ({ scheduleUsageAlert: vi.fn() }));
 vi.mock('@/lib/auth/server', () => ({
   getAuthenticatedUser: vi.fn().mockResolvedValue({ user: null, userId: null, email: null, error: null }),
 }));

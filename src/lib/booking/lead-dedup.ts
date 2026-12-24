@@ -5,10 +5,11 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
  *
  * Shared appointment-lead deduplication helper.
  *
- * Two write paths insert a `tenant_appointments` LEAD row for a visitor
- * interaction, and neither may do so without checking for an existing row:
- *   1. `POST /api/chat/send-anon` (lead-capture interceptor)
- *   2. `POST /api/client/process-command` (SYSTEM_BOOKING_CAPTURE)
+ * Three write paths insert a `tenant_appointments` LEAD row for a visitor
+ * interaction, and none may do so without checking for an existing row:
+ *   1. `POST /api/widget/chat/process` (a chat message with a phone number)
+ *   2. `POST /api/widget/lead` (the widget's lead form at the usage cap)
+ *   3. `POST /api/client/process-command` (SYSTEM_BOOKING_CAPTURE)
  *
  * Every lead write path must go through {@link upsertAppointmentLead}, which
  * finds an existing active LEAD (`status = 'LEAD'`) for the same

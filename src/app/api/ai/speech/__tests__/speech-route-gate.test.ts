@@ -5,6 +5,7 @@ import { getAuthenticatedUser } from '@/lib/auth/server';
 import { getTenantBySlug, type Tenant } from '@/core/tenant/db';
 import { isAnonRateLimited, isUserRateLimited } from '@/lib/rate-limit/tenant-rate-limit';
 import { resolveVoiceConfig } from '@/lib/ai/voice-config-resolver';
+import { checkVoiceAllowance, meterWidgetVoice } from '@/lib/billing/usage';
 import { SPEECH_TEXT_MAX_CHARS } from '@/lib/security/public-ai-limits';
 
 process.env.GROQ_API_KEY = process.env.GROQ_API_KEY || 'test-groq-key';
@@ -17,6 +18,13 @@ vi.mock('groq-sdk', () => {
   return { default: Groq };
 });
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: {} }));
+// Voice metering: a tenant whose account still has voice time (see
+// voice-metering.test.ts for the caps themselves).
+vi.mock('@/lib/billing/usage', () => ({
+  checkVoiceAllowance: vi.fn().mockResolvedValue({ ok: true, accountId: null, capped: false }),
+  meterWidgetVoice: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('@/lib/billing/usage-alerts', () => ({ scheduleUsageAlert: vi.fn() }));
 vi.mock('@/lib/auth/server', () => ({ getAuthenticatedUser: vi.fn() }));
 vi.mock('@/core/tenant/db', () => ({ getTenantBySlug: vi.fn() }));
 vi.mock('@/lib/rate-limit/tenant-rate-limit', () => ({
@@ -29,7 +37,7 @@ vi.mock('@/lib/ai/tts-cache', () => ({
   getTtsCacheKey: vi.fn().mockReturnValue('key'),
   setTtsCache: vi.fn(),
 }));
-vi.mock('@/lib/ai/wav-header', () => ({ repairWavHeader: (b: Buffer) => b }));
+vi.mock('@/lib/ai/wav-header', () => ({ repairWavHeader: (b: Buffer) => b, wavDurationSeconds: () => 0 }));
 
 const mockAuth = vi.mocked(getAuthenticatedUser);
 const mockTenant = vi.mocked(getTenantBySlug);
@@ -139,5 +147,28 @@ describe('GET /api/ai/speech gate', () => {
     expect(res.status).toBe(400);
     const ok = await GET(new Request('http://localhost/api/ai/speech?text=Hello&tenantId=levers-and-locks'));
     expect(ok.status).toBe(200);
+  });
+});
+
+describe('POST /api/ai/speech voice caps', () => {
+  it('turns voice off (403 voice_off) before synthesis when the account has no voice time left', async () => {
+    vi.mocked(checkVoiceAllowance).mockResolvedValueOnce({ ok: false, accountId: 'account-1' });
+    const res = await post({ text: 'Hello there', voice: 'hannah', tenantId: 'levers-and-locks' });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ mode: 'voice_off' });
+    expect(speechCreate).not.toHaveBeenCalled();
+  });
+
+  it('meters a synthesised reply: its characters as cost and its seconds against the account', async () => {
+    vi.mocked(checkVoiceAllowance).mockResolvedValueOnce({ ok: true, accountId: 'account-1', capped: true });
+    const res = await post({ text: 'Hello there', voice: 'hannah', tenantId: 'levers-and-locks' });
+    expect(res.status).toBe(200);
+    expect(vi.mocked(meterWidgetVoice)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: TENANT.id,
+        accountId: 'account-1',
+        cost: expect.objectContaining({ ttsCharacters: 'Hello there'.length }),
+      }),
+    );
   });
 });

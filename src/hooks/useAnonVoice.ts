@@ -11,11 +11,12 @@
  *   1. `startListening()` opens the mic via `MediaRecorder` (15s cap).
  *   2. `stopListeningAndProcess()` finalises capture, transcodes to WAV,
  *      and POSTs to `/api/ai/stt` (anon-tolerant, no auth gate).
- *   3. The transcript is sent to `/api/client/process-command` (anon-tolerant)
- *      with the widget's `tenantId`.
- *   4. The AI response text is delivered via `onAIResponse` callback.
- *   5. On any STT failure it transparently falls back to the device Web Speech
- *      API with an `sttFallback` indicator.
+ *   3. The transcript is handed to the widget through `onTranscript`; the
+ *      widget sends it through its own chat route like a typed message, so a
+ *      spoken turn is counted and capped exactly like a typed one.
+ *   4. When the account's voice allowance is used up, `/api/ai/stt` answers
+ *      `{ mode: 'voice_off' }` and `onVoiceOff` fires so the widget hides its
+ *      microphone.
  *
  * @remarks
  * This hook is intentionally **zero-dependency** with respect to the
@@ -42,14 +43,14 @@ import { createPttPress } from './ptt-press';
 // ──────────────────────────── Types ─────────────────────────────────────
 
 interface UseAnonVoiceOptions {
-  /** The tenant this widget belongs to (passed to /api/client/process-command). */
+  /** The tenant this widget belongs to (sent with the audio to /api/ai/stt). */
   tenantId: string;
   /** Tenant brand name injected into the STT prompt for vocabulary bias. */
   brandName?: string;
-  /** Called with the final STT transcript text. */
+  /** Called with the final STT transcript text; the widget sends it on. */
   onTranscript?: (text: string) => void;
-  /** Called with the AI response text (before TTS playback). */
-  onAIResponse?: (text: string) => void;
+  /** Called when the account has no voice time left. */
+  onVoiceOff?: () => void;
   /** Called when any error occurs in the pipeline. */
   onError?: (error: string) => void;
 }
@@ -57,7 +58,7 @@ interface UseAnonVoiceOptions {
 interface UseAnonVoiceReturn {
   /** True while the mic is actively capturing audio. */
   isRecording: boolean;
-  /** True while the STT → AI pipeline is processing. */
+  /** True while the recording is being transcribed. */
   isProcessing: boolean;
   /** Latest final transcript from STT. */
   transcript: string;
@@ -83,7 +84,7 @@ const MAX_RECORDING_MS = 15_000;
 // ──────────────────────────── Hook ──────────────────────────────────────
 
 export function useAnonVoice(options: UseAnonVoiceOptions): UseAnonVoiceReturn {
-  const { tenantId, brandName, onTranscript, onAIResponse, onError } = options;
+  const { tenantId, brandName, onTranscript, onVoiceOff, onError } = options;
 
   // ── State ─────────────────────────────────────────────────────────
   const [isRecording, setIsRecording] = useState(false);
@@ -94,13 +95,13 @@ export function useAnonVoice(options: UseAnonVoiceOptions): UseAnonVoiceReturn {
 
   // ── Refs for callbacks (avoid stale closures) ─────────────────────
   const onTranscriptRef = useRef(onTranscript);
-  const onAIResponseRef = useRef(onAIResponse);
+  const onVoiceOffRef = useRef(onVoiceOff);
   const onErrorRef = useRef(onError);
   const tenantIdRef = useRef(tenantId);
   const brandNameRef = useRef(brandName);
 
   useEffect(() => { onTranscriptRef.current = onTranscript; }, [onTranscript]);
-  useEffect(() => { onAIResponseRef.current = onAIResponse; }, [onAIResponse]);
+  useEffect(() => { onVoiceOffRef.current = onVoiceOff; }, [onVoiceOff]);
   useEffect(() => { onErrorRef.current = onError; }, [onError]);
   useEffect(() => { tenantIdRef.current = tenantId; }, [tenantId]);
   useEffect(() => { brandNameRef.current = brandName; }, [brandName]);
@@ -216,36 +217,13 @@ export function useAnonVoice(options: UseAnonVoiceOptions): UseAnonVoiceReturn {
     setInterimTranscript('');
   }, []);
 
-  // ── AI processing via /api/client/process-command ─────────────────
-  const processTranscript = useCallback(async (text: string, signal: AbortSignal): Promise<void> => {
+  // ── Hand the transcript to the widget ──────────────────────────
+  const deliverTranscript = useCallback((text: string): void => {
     const trimmed = text.trim();
     if (!trimmed) return;
     const isArtifact = /^.$/.test(trimmed) || /^(the|a|an)$/i.test(trimmed);
     if (isArtifact) return;
-    const currentTenantId = tenantIdRef.current;
-
     onTranscriptRef.current?.(trimmed);
-
-    const response = await fetch('/api/client/process-command', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        text: text.trim(),
-        tenantId: currentTenantId,
-        context: { surface: 'chat-widget-embed' },
-      }),
-      signal,
-    });
-
-    if (!response.ok) {
-      throw new Error(`Process failed: ${response.status}`);
-    }
-
-    const data = await response.json() as { response?: string; summary?: string };
-    const aiText = data.response || data.summary;
-    if (!aiText || !aiText.trim()) return;
-
-    onAIResponseRef.current?.(aiText.trim());
   }, []);
 
   // ── STT via /api/ai/stt (anon-tolerant) ───────────────────────────
@@ -271,7 +249,11 @@ export function useAnonVoice(options: UseAnonVoiceOptions): UseAnonVoiceReturn {
     });
 
     if (!response.ok) {
-      const errorBody = await response.json().catch(() => null);
+      const errorBody = (await response.json().catch(() => null)) as { error?: string; mode?: string } | null;
+      if (errorBody?.mode === 'voice_off') {
+        onVoiceOffRef.current?.();
+        return '';
+      }
       throw new Error(errorBody?.error ?? `STT failed with status ${response.status}`);
     }
 
@@ -423,7 +405,7 @@ export function useAnonVoice(options: UseAnonVoiceOptions): UseAnonVoiceReturn {
           const text = await transcribeBlob(blob, signal);
           setTranscript(text);
           if (text) {
-            await processTranscript(text, signal);
+            deliverTranscript(text);
           }
         } catch (err: unknown) {
           if (err instanceof Error && err.name === 'AbortError') return;
@@ -458,7 +440,7 @@ export function useAnonVoice(options: UseAnonVoiceOptions): UseAnonVoiceReturn {
     };
 
     void startCapture();
-  }, [teardownRecording, startSpeechRecognition, transcribeBlob, processTranscript]);
+  }, [teardownRecording, startSpeechRecognition, transcribeBlob, deliverTranscript]);
 
   // ── PTT: stopListeningAndProcess (mouseup / touchend) ─────────────
   const stopListeningAndProcess = useCallback(() => {

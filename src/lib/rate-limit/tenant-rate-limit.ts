@@ -42,8 +42,8 @@ export const RATE_LIMIT_WINDOW_SECONDS = 60;
 export type RateLimitScope =
   | 'tts'
   | 'stt'
-  | 'chat-voice'
-  | 'chat-send-anon'
+  // The widget's lead form (shown when the account has no conversations left).
+  | 'widget-lead'
   // Signed-in console routes that call the model (see gateSignedInAiRoute).
   | 'ai-generate-response'
   | 'ai-extract-client-info'

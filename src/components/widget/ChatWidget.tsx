@@ -14,26 +14,6 @@ import { getSpeechRecognition, type SpeechRecognitionInstance, type SpeechRecogn
 import { formatPhoneForSpeech } from "@/lib/voice/phone-speech";
 import "./widget.css";
 
-/**
- * Generates a UUID v4 without relying on crypto.randomUUID, which only
- * exists in secure contexts (HTTPS / localhost). The widget renders inside
- * iframes on customer sites that may be served over plain HTTP (local WP
- * installs like *.local, staging origins), so fall back to
- * crypto.getRandomValues, which every browser provides.
- */
-function generateUuid(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
-  }
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  // RFC 4122: set version 4 (0100) and variant 10xx.
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
-
 interface WidgetConfig {
   logo?: string;
   logoUrl?: string;
@@ -134,6 +114,22 @@ interface ChatWidgetProps {
    * tenants.widget_config.features.
    */
   features?: Partial<CanonicalFeatures>;
+  /**
+   * Name shown in the "Powered by" line under the chat, or null for none.
+   * Set by the widget page from the account's plan (see widget-badge.ts).
+   */
+  poweredBy?: string | null;
+}
+
+/** What the widget chat route answers (see /api/widget/chat/process). */
+interface WidgetChatReply {
+  mode?: 'chat' | 'lead_form';
+  conversationId?: string | null;
+  response?: string;
+  summary?: string;
+  actionType?: string;
+  payload?: Record<string, unknown> & { branding?: unknown };
+  lead?: { id?: string } | null;
 }
 
 const ChatWidget = ({
@@ -150,6 +146,7 @@ const ChatWidget = ({
   peekDelayMs,
   peekDurationMs,
   features,
+  poweredBy = null,
 }: ChatWidgetProps) => {
   const effectiveVoiceFeaturesEnabled = features?.voiceFeaturesEnabled ?? voiceFeaturesEnabled;
   const speakGreeting = features?.speakGreeting ?? true;
@@ -183,8 +180,11 @@ const ChatWidget = ({
     return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
   }
 
+  // The conversation thread id is issued by the server on the visitor's first
+  // turn (/api/widget/chat/process), which counts turns and conversations for
+  // the account's usage. Until then there is none, and nothing is polled.
   const conversationStorageKey = `ovgweb_conversation_${tenantId}`;
-  const [conversationId, _setConversationId] = useState<string>(() => {
+  const [conversationId, setConversationIdState] = useState<string>(() => {
     if (typeof window === 'undefined') return '';
     try {
       const stored = sessionStorage.getItem(conversationStorageKey);
@@ -192,14 +192,27 @@ const ChatWidget = ({
     } catch {
       /* no-op */
     }
-    const generated = generateUuid();
+    return '';
+  });
+  const adoptConversationId = useCallback((id: string | null | undefined) => {
+    if (!id || !isUuid(id)) return;
+    setConversationIdState(id);
     try {
-      sessionStorage.setItem(conversationStorageKey, generated);
+      sessionStorage.setItem(conversationStorageKey, id);
     } catch {
       /* no-op */
     }
-    return generated;
-  });
+  }, [conversationStorageKey]);
+
+  // ── Usage caps ──────────────────────────────────────────────────────
+  // lead_form: the account has no conversations left, so the widget shows a
+  // short contact form in place of the chat. voiceOff: no voice time left,
+  // so the microphone is hidden and replies are not spoken.
+  const [leadFormOpen, setLeadFormOpen] = useState(false);
+  const [leadForm, setLeadForm] = useState({ name: '', phone: '', message: '' });
+  const [leadFormState, setLeadFormState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
+  const [leadFormError, setLeadFormError] = useState('');
+  const [voiceOff, setVoiceOff] = useState(false);
 
   const [muteState, setMuteState] = useState<{
     isAiMuted: boolean;
@@ -348,6 +361,7 @@ const ChatWidget = ({
 
   // ── Generic TTS playback (shared by greeting + response paths) ──
   const playTts = useCallback(async (text: string) => {
+    if (voiceOff) return;
     if (!text.trim() || !voiceEnabled) {
       console.warn('[ChatWidget-TTS] Skipped: empty text or voice muted', { textLen: text.trim().length, voiceEnabled });
       return;
@@ -377,6 +391,11 @@ const ChatWidget = ({
       }
       console.log('[ChatWidget-TTS] Speech response status:', ttsResponse.status);
       if (!ttsResponse.ok) {
+        const errorBody = (await ttsResponse.json().catch(() => null)) as { mode?: string } | null;
+        if (errorBody?.mode === 'voice_off') {
+          setVoiceOff(true);
+          return;
+        }
         console.error('[ChatWidget-TTS] Speech API error:', ttsResponse.status, ttsResponse.statusText);
         return;
       }
@@ -448,61 +467,23 @@ const ChatWidget = ({
         console.error('[ChatWidget-TTS] Playback failed:', err);
       }
     }
-  }, [voiceEnabled, teardownTtsAudio, tenantId]);
+  }, [voiceEnabled, voiceOff, teardownTtsAudio, tenantId]);
 
   useEffect(() => { playTtsRef.current = playTts; }, [playTts]);
 
+  // A spoken message goes through the same chat route as a typed one, so it
+  // is counted and capped the same way. sendMessageDirect is defined further
+  // down, so the voice hook reaches it through this ref.
+  const sendMessageRef = useRef<((text: string) => Promise<void>) | null>(null);
   const handleVoiceTranscript = useCallback((text: string) => {
     const cleanText = text.trim();
     if (!cleanText) return;
+    void sendMessageRef.current?.(cleanText);
+  }, []);
 
-    const now = Date.now();
-    if (isSendingRef.current) {
-      console.warn('[WIDGET-GUARD] Blocked duplicate voice submission (sending):', cleanText);
-      return;
-    }
-    const last = lastSubmitRef.current;
-    if (last && last.text === cleanText && now - last.time < 2000) {
-      console.warn('[WIDGET-GUARD] Blocked duplicate voice submission (cooldown):', cleanText);
-      return;
-    }
-
-    isSendingRef.current = true;
-    lastSubmitRef.current = { text: cleanText, time: now };
-
-    const userMsg: WidgetMessage = {
-      id: generateUuid(),
-      role: 'user',
-      text: cleanText,
-      timestamp: Date.now(),
-    };
-    optimisticIdsRef.current.add(userMsg.id);
-    setMessages((prev) => {
-      const next = [...prev, userMsg];
-      localStorage.setItem(chatHistoryKey, JSON.stringify(next));
-      return next;
-    });
-  }, [chatHistoryKey]);
-
-  const handleVoiceAIResponse = useCallback((text: string) => {
-    if (!text.trim()) return;
-    const aiMsg: WidgetMessage = {
-      id: generateUuid(),
-      role: "assistant",
-      text: text.trim(),
-      timestamp: Date.now(),
-    };
-    setMessages((prev) => {
-      const next = [...prev, aiMsg];
-      localStorage.setItem(chatHistoryKey, JSON.stringify(next));
-      return next;
-    });
-    setIsTyping(false);
-    isSendingRef.current = false;
-    if (voiceEnabled) {
-      void playTts(text.trim());
-    }
-  }, [chatHistoryKey, voiceEnabled, playTts]);
+  const handleVoiceOff = useCallback(() => {
+    setVoiceOff(true);
+  }, []);
 
   const handleVoiceError = useCallback((errorMsg: string) => {
     console.error('[ChatWidget] Voice error:', errorMsg);
@@ -520,7 +501,7 @@ const ChatWidget = ({
     tenantId: preview ? "" : tenantId,
     brandName: branding?.brandName,
     onTranscript: handleVoiceTranscript,
-    onAIResponse: handleVoiceAIResponse,
+    onVoiceOff: handleVoiceOff,
     onError: handleVoiceError,
   });
 
@@ -541,14 +522,14 @@ const ChatWidget = ({
     setMessages([initialGreeting]);
     localStorage.setItem(chatHistoryKey, JSON.stringify([initialGreeting]));
     // Sever link to old server-side conversation so refresh cannot
-    // resynchronize stale history back into the UI.
-    const newConversationId = generateUuid();
+    // resynchronize stale history back into the UI. The next message starts
+    // a new thread, whose id the server issues.
     try {
-      sessionStorage.setItem(conversationStorageKey, newConversationId);
+      sessionStorage.removeItem(conversationStorageKey);
     } catch {
       /* no-op */
     }
-    _setConversationId(newConversationId);
+    setConversationIdState('');
     lastServerSinceRef.current = '';
     setShowResetConfirm(false);
   }, [greeting, chatHistoryKey, conversationStorageKey]);
@@ -799,40 +780,16 @@ const ChatWidget = ({
 
       localStorage.setItem(chatHistoryKey, JSON.stringify(newMsgs));
 
-      // ── Lead persistence (awaited, not fire-and-forget) ─────────────────
-      // The widget previously fired /api/chat/send-anon with `.catch(() => {})`
-      // and then showed the "VIP BOOKING SECURED" banner purely on the LLM's
-      // `payload` field — so the banner appeared even when no row was ever
-      // written. Now we await the capture response and only surface the
-      // success state when the server returns a verified lead record id.
-      let capturedLead: { id?: string; client_name?: string | null; client_phone?: string | null } | null = null;
-      try {
-        const captureRes = await fetch('/api/chat/send-anon', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ tenantId, message: userInputText, conversationId }),
-        });
-        if (captureRes.ok) {
-          const captureData = await captureRes.json();
-          if (captureData?.success && captureData?.lead?.id) {
-            capturedLead = captureData.lead;
-          }
-        } else {
-          console.warn('[ChatWidget] Lead capture rejected:', captureRes.status);
-        }
-      } catch (captureErr) {
-        console.error('[ChatWidget] Lead capture request failed:', captureErr);
-      }
-
-      console.log("💬 [ChatWidget] Routing public widget chat to public surface endpoint");
+      // The server owns the conversation: it issues the thread id on the first
+      // turn, reads the history itself, captures a lead when the message
+      // carries a phone number, and counts the turn against the account.
       const response = await fetch("/api/widget/chat/process", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           text: userInputText,
           tenantId,
-          conversationId,
-          messages, // conversation history for turn-aware sanitization
+          conversationId: conversationId || null,
         }),
       });
 
@@ -842,12 +799,25 @@ const ChatWidget = ({
           status: response.status,
           statusText: response.statusText,
           errorData,
-          requestBody: { text: userInputText, tenantId, conversationId, surface: 'chat-widget-embed' },
         });
         throw new Error(`Process failed: ${response.status}`);
       }
 
-      const data = await response.json();
+      const data = (await response.json()) as WidgetChatReply;
+      adoptConversationId(data.conversationId);
+
+      if (data.mode === 'lead_form') {
+        // No conversation left on the account: offer the contact form, with
+        // what the visitor just asked carried into its message box.
+        setLeadForm((prev) => ({ ...prev, message: prev.message || userInputText }));
+        setLeadFormState('idle');
+        setLeadFormError('');
+        setLeadFormOpen(true);
+        return;
+      }
+
+      const capturedLead = data.lead?.id ? data.lead : null;
+
       const aiText = data.response || data.summary || "I'm here to help.";
 
       const isBrandingTheme = data.actionType === 'SYSTEM_UPDATE_BRANDING';
@@ -897,7 +867,43 @@ const ChatWidget = ({
       setIsTyping(false);
       isSendingRef.current = false;
     }
-  }, [messages, refreshConfiguration, preview, voiceEnabled, liveDraft, speakPreview, tenantId, clientMemories, chatHistoryKey, conversationId, playTts]);
+  }, [messages, refreshConfiguration, preview, voiceEnabled, liveDraft, speakPreview, tenantId, clientMemories, chatHistoryKey, conversationId, playTts, adoptConversationId]);
+
+  useEffect(() => { sendMessageRef.current = sendMessageDirect; }, [sendMessageDirect]);
+
+  const submitLeadForm = useCallback(async () => {
+    const name = leadForm.name.trim();
+    const phone = leadForm.phone.trim();
+    if (!name || !phone) {
+      setLeadFormError('Please add your name and phone number.');
+      return;
+    }
+    setLeadFormState('sending');
+    setLeadFormError('');
+    try {
+      const res = await fetch('/api/widget/lead', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tenantId,
+          name,
+          phone,
+          message: leadForm.message.trim() || null,
+          conversationId: conversationId || null,
+        }),
+      });
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (!res.ok) {
+        setLeadFormState('error');
+        setLeadFormError(body?.error ?? 'Your details could not be sent. Please try again.');
+        return;
+      }
+      setLeadFormState('sent');
+    } catch {
+      setLeadFormState('error');
+      setLeadFormError('Your details could not be sent. Please try again.');
+    }
+  }, [leadForm, tenantId, conversationId]);
 
   // ── Preview test-drive STT (Web Speech API) ─────────────────────────
   const startPreviewListening = useCallback(() => {
@@ -1565,6 +1571,73 @@ const ChatWidget = ({
             <div ref={messagesEndRef} />
           </div>
 
+          {leadFormOpen && !preview ? (
+            /* Lead form: the account has no conversations left, so visitors
+               leave their details for the business instead of chatting. */
+            <div className="relative widget-footer p-4 border-t border-gray-300/50 overflow-hidden">
+              <div className="absolute inset-0 bg-black/40" />
+              <div className="relative flex flex-col gap-2">
+                {leadFormState === 'sent' ? (
+                  <p className="text-sm text-white" role="status">
+                    Thanks, we have your details and will be in touch soon.
+                  </p>
+                ) : (
+                  <form
+                    className="flex flex-col gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void submitLeadForm();
+                    }}
+                  >
+                    <p className="text-sm text-white">
+                      Leave your details and we&apos;ll get back to you.
+                    </p>
+                    <input
+                      type="text"
+                      value={leadForm.name}
+                      onChange={(e) => setLeadForm((prev) => ({ ...prev, name: e.target.value }))}
+                      placeholder="Your name"
+                      aria-label="Your name"
+                      autoComplete="name"
+                      maxLength={120}
+                      className="px-3 py-2 rounded-lg border border-gray-300 bg-white/90 text-black text-sm"
+                    />
+                    <input
+                      type="tel"
+                      value={leadForm.phone}
+                      onChange={(e) => setLeadForm((prev) => ({ ...prev, phone: e.target.value }))}
+                      placeholder="Phone number"
+                      aria-label="Phone number"
+                      autoComplete="tel"
+                      maxLength={40}
+                      className="px-3 py-2 rounded-lg border border-gray-300 bg-white/90 text-black text-sm"
+                    />
+                    <textarea
+                      value={leadForm.message}
+                      onChange={(e) => setLeadForm((prev) => ({ ...prev, message: e.target.value }))}
+                      placeholder="How can we help?"
+                      aria-label="How can we help?"
+                      maxLength={1000}
+                      rows={2}
+                      className="px-3 py-2 rounded-lg border border-gray-300 bg-white/90 text-black text-sm resize-none"
+                    />
+                    {leadFormError && (
+                      <p className="text-xs text-red-300" role="alert">{leadFormError}</p>
+                    )}
+                    <Button
+                      type="submit"
+                      disabled={leadFormState === 'sending'}
+                      style={{ backgroundColor: "var(--w-primary, #0097b2)" }}
+                      className="text-white rounded-lg h-10"
+                    >
+                      {leadFormState === 'sending' ? 'Sending…' : 'Send my details'}
+                    </Button>
+                  </form>
+                )}
+              </div>
+            </div>
+          ) : (
+          <>
           {/* STT Layer - Dedicated transcription band anchored near PTT controls */}
           <div className="relative w-full px-4 h-5 flex items-center justify-center border-t border-gray-300/30 bg-black/20">
             {(() => {
@@ -1589,7 +1662,7 @@ const ChatWidget = ({
               {/* Microphone Button - Bound to useAnonVoice (anon-tolerant pipeline).
                   Hidden entirely when the reseller disables voice features,
                   so the client-side widget can ship without voice input. */}
-              {effectiveVoiceFeaturesEnabled && (
+              {effectiveVoiceFeaturesEnabled && !voiceOff && (
                 <Button
                   onMouseDown={() => {
                     if (preview) startPreviewListening();
@@ -1647,6 +1720,14 @@ const ChatWidget = ({
               </Button>
             </div>
           </div>
+          </>
+          )}
+
+          {poweredBy && !preview && (
+            <div className="px-4 py-1 text-center text-[10px] text-gray-400 bg-black/30">
+              Powered by {poweredBy}
+            </div>
+          )}
         </div>
       )}
 
