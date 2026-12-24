@@ -49,9 +49,9 @@ const AccountRowSchema = z.object({
   country_code: z.string().nullable(),
 });
 
-type AccountRow = z.infer<typeof AccountRowSchema>;
+export type AccountRow = z.infer<typeof AccountRowSchema>;
 
-async function readAccount(accountId: string): Promise<AccountRow> {
+export async function readAccount(accountId: string): Promise<AccountRow> {
   const { data, error } = await supabaseAdmin
     .from('billing_accounts')
     .select('id, billing_email, owner_user_id, country_code')
@@ -68,7 +68,7 @@ async function readAccount(accountId: string): Promise<AccountRow> {
 }
 
 /** The account's owner: the billing email, else the owner's login email. */
-async function ownerAddress(account: AccountRow): Promise<string> {
+export async function ownerAddress(account: AccountRow): Promise<string> {
   if (account.billing_email?.trim()) return account.billing_email.trim();
   if (!account.owner_user_id) {
     throw new Error(`billing account ${account.id} has no billing email and no owner`);
@@ -84,7 +84,7 @@ async function ownerAddress(account: AccountRow): Promise<string> {
 const TenantProviderSchema = z.object({ provider: z.unknown() });
 
 /** The brand the account's customer knows: the reseller of its widgets. */
-async function accountBrand(accountId: string): Promise<ProviderBrand> {
+export async function accountBrand(accountId: string): Promise<ProviderBrand> {
   const { data, error } = await supabaseAdmin
     .from('tenants')
     .select(TENANT_PROVIDER_EMBED)

@@ -7,6 +7,7 @@ import SystemStatusMonitor from '@/components/dashboard/SystemStatusMonitor';
 import ControlPanel from '@/components/dashboard/ControlPanel';
 import { LiveChatInbox } from '@/components/ui/live-chat/LiveChatInbox';
 import InstallWidgetCard from '@/components/client/InstallWidgetCard';
+import PlanCard from '@/components/client/PlanCard';
 import { useEffect, useState } from 'react';
 
 function readInitialSession() {
@@ -50,6 +51,7 @@ export default function ClientDashboardPage() {
 
   return (
     <main className="flex flex-col gap-6 w-full max-w-7xl mx-auto px-4 sm:px-6">
+      {tenantId && <PlanCard tenantId={tenantId} />}
       {tenantId && <InstallWidgetCard tenantId={tenantId} />}
       <TelemetryGrid tenantId={tenantId} />
       <SystemStatusMonitor statusItems={[]} />

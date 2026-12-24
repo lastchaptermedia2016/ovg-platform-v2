@@ -107,6 +107,11 @@ export interface BillingAccountRecord {
   status: BillingAccountStatus;
   /** The plan the account is on (plans.key); null until it has one. */
   plan_key: string | null;
+  /** The saved card, as shown to the customer (never its authorization). */
+  card_brand: string | null;
+  card_last4: string | null;
+  /** MM/YY */
+  card_exp: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -148,6 +153,71 @@ export interface PlanPriceRecord {
   amount_minor: number;
   is_active: boolean;
 }
+
+/** billing_subscriptions row: an account's paid plan and billing cycle (server only). */
+export interface BillingSubscriptionRecord {
+  account_id: string;
+  generation: number;
+  plan_key: string;
+  currency: PlanCurrency;
+  amount_minor: number;
+  period_anchor: string;
+  current_period_start: string;
+  current_period_end: string;
+  cancel_at_period_end: boolean;
+  scheduled_plan_key: string | null;
+  past_due_since: string | null;
+  grace_until: string | null;
+  retry_count: number;
+  next_retry_at: string | null;
+  suspended_at: string | null;
+  ended_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type BillingPaymentKind = 'subscribe' | 'renewal' | 'upgrade' | 'pack' | 'card_check';
+export type BillingPaymentChannel = 'checkout' | 'saved_card';
+export type BillingPaymentStatus = 'pending' | 'success' | 'failed' | 'abandoned' | 'duplicate';
+
+/** billing_payments row (server only). */
+export interface BillingPaymentRecord {
+  id: string;
+  account_id: string;
+  provider: string;
+  reference: string;
+  kind: BillingPaymentKind;
+  channel: BillingPaymentChannel;
+  purpose: string;
+  status: BillingPaymentStatus;
+  amount_minor: number;
+  currency: PlanCurrency;
+  plan_key: string | null;
+  pack_key: string | null;
+  period_start: string | null;
+  provider_transaction_id: string | null;
+  failure_reason: string | null;
+  refund_status: 'needed' | 'requested' | 'failed' | null;
+  created_at: string;
+  completed_at: string | null;
+}
+
+/** billing_packs row joined with its price: a one-off top-up. */
+export interface BillingPackRecord {
+  key: string;
+  name: string;
+  metric: 'conversation' | 'voice_second';
+  quantity: number;
+  validity_days: number;
+  sort_order: number;
+  is_active: boolean;
+}
+
+export type BillingEmailKind =
+  | 'payment_succeeded'
+  | 'payment_failed'
+  | 'subscription_ending'
+  | 'subscription_ended';
 
 /** The units usage is counted in. */
 export type UsageMetricKey = 'conversation' | 'voice_second';
