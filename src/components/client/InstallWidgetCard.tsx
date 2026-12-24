@@ -91,7 +91,8 @@ export default function InstallWidgetCard({ tenantId }: { tenantId: string }) {
         <div className="mt-3 space-y-1 text-sm text-zinc-300">
           <p className="font-semibold text-amber-300">Activate a plan to go live.</p>
           <p className="text-xs text-zinc-400">
-            Your assistant is in preview. Try it here in your console; it shows on your website once a plan is active.
+            Your assistant is in preview. Try it here in your console; it shows on your website once a plan is
+            active. Choose one under Your plan.
           </p>
         </div>
       )}
