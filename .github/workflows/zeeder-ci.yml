@@ -196,6 +196,13 @@ jobs:
       - name: Run Self-Serve Sign-Up Tests
         run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/selfserve_signup.test.sql
 
+      # Plans and prices are seeded; a conversation is billed once; alerts
+      # fire once; credit is drawn after the allowance; turn 11 starts a new
+      # billable conversation; the 40-turn and new-thread limits hold; capped
+      # accounts get the lead form; reseller-managed accounts are never capped.
+      - name: Run Usage Caps Tests
+        run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/usage_caps.test.sql
+
       # When a database step fails, print the database server's own log. psql
       # only sees "server closed the connection"; the server log names the
       # signal and the exact statement that was running when it stopped.
