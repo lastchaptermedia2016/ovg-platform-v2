@@ -50,8 +50,8 @@ describe('isAnonRateLimited', () => {
 
 describe('isUserRateLimited', () => {
   it('keys on the scope and the auth user id', async () => {
-    await isUserRateLimited('user-1', 'chat-voice');
-    expect(keysCalled()).toEqual(['s:chat-voice|u:user-1']);
+    await isUserRateLimited('user-1', 'stt');
+    expect(keysCalled()).toEqual(['s:stt|u:user-1']);
     expect(rpc.mock.calls[0][1]).toMatchObject({ p_max: RATE_LIMIT_MAX_PER_USER });
   });
 

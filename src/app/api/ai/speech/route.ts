@@ -2,8 +2,10 @@ import Groq from "groq-sdk";
 import { z } from "zod";
 import { resolveVoiceConfig } from '@/lib/ai/voice-config-resolver';
 import { getTtsCache, getTtsCacheKey, setTtsCache } from '@/lib/ai/tts-cache';
-import { repairWavHeader } from '@/lib/ai/wav-header';
+import { repairWavHeader, wavDurationSeconds } from '@/lib/ai/wav-header';
 import { gateAiRoute } from '@/lib/security/ai-route-gate';
+import { checkVoiceAllowance, meterWidgetVoice } from '@/lib/billing/usage';
+import { scheduleUsageAlert } from '@/lib/billing/usage-alerts';
 import { SPEECH_TEXT_MAX_CHARS } from '@/lib/security/public-ai-limits';
 
 export const dynamic = "force-dynamic"; // Prevents build-time API key errors
@@ -29,6 +31,8 @@ function corsResponse(body: unknown, status = 200): Response {
 }
 
 const DEFAULT_VOICE = "hannah";
+/** The Groq model every speech request is synthesised with. */
+const SYNTH_MODEL = 'canopylabs/orpheus-v1-english';
 const DEFAULT_PROVIDER = "groq";
 const TTS_MODEL = "orpheus-english";
 
@@ -149,7 +153,7 @@ async function generateSpeech(input: SpeechInput): Promise<Response> {
     console.log('[API] TTS request:', { model, voice, textLength: text.length });
 
     const wav = await groq.audio.speech.create({
-      model: 'canopylabs/orpheus-v1-english',
+      model: SYNTH_MODEL,
       voice,
       response_format: "wav",
       input: text,
@@ -208,21 +212,55 @@ async function guardedSpeech(request: Request, input: SpeechInput): Promise<Resp
     return corsResponse({ error: gate.error }, gate.status);
   }
 
-  const scopedInput: SpeechInput =
-    gate.caller.kind === 'anon'
-      ? {
-          text,
-          voice: input.voice,
-          model: input.model,
-          provider: input.provider,
-          tenantId: gate.caller.tenant.id,
-        }
-      : { ...input, text };
+  if (gate.caller.kind !== 'anon') {
+    const response = await generateSpeech({ ...input, text });
+    const headers = new Headers(response.headers);
+    headers.set('Access-Control-Allow-Origin', '*');
+    return new Response(response.body, { status: response.status, headers });
+  }
 
-  const response = await generateSpeech(scopedInput);
+  // Widget visitors use the account's voice allowance. When it is used up the
+  // widget turns its voice off ({ mode: 'voice_off' }); nothing is synthesised.
+  const tenantInternalId = gate.caller.tenant.id;
+  const voice = await checkVoiceAllowance(tenantInternalId);
+  if (!voice.ok) {
+    return corsResponse({ error: 'Voice is not available right now', mode: 'voice_off' }, 403);
+  }
+
+  const response = await generateSpeech({
+    text,
+    voice: input.voice,
+    model: input.model,
+    provider: input.provider,
+    tenantId: tenantInternalId,
+  });
   const headers = new Headers(response.headers);
   headers.set('Access-Control-Allow-Origin', '*');
-  return new Response(response.body, { status: response.status, headers });
+  if (response.status !== 200) {
+    return new Response(response.body, { status: response.status, headers });
+  }
+
+  // The visitor hears the audio whether it came from the cache or not, so its
+  // playing time counts as voice seconds either way; characters sent to the
+  // model are a cost only when it was synthesised.
+  const audio = Buffer.from(await response.arrayBuffer());
+  const seconds = wavDurationSeconds(audio);
+  if (seconds === null) {
+    console.error('[API] Speech audio has no readable WAV duration; voice seconds not counted');
+  }
+  const synthesised = response.headers.get('X-TTS-Cache') === 'MISS';
+  const accountId = voice.accountId;
+  const appOrigin = new URL(request.url).origin;
+  await meterWidgetVoice({
+    tenantId: tenantInternalId,
+    accountId,
+    seconds: seconds ?? 0,
+    cost: { model: synthesised ? SYNTH_MODEL : null, ttsCharacters: synthesised ? text.length : null },
+    onAlert: (alert) => {
+      if (accountId) scheduleUsageAlert({ accountId, metric: 'voice_second', alert, appOrigin });
+    },
+  });
+  return new Response(new Uint8Array(audio), { status: 200, headers });
 }
 
 export async function OPTIONS(): Promise<Response> {

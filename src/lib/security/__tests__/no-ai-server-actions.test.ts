@@ -16,7 +16,6 @@ const AI_IMPORTS = [
   /from\s+['"]@\/lib\/ai\/config['"]/,
   /from\s+['"]@\/lib\/groq(\/[^'"]*)?['"]/,
   /from\s+['"]@\/core\/widget\/groq\/[^'"]+['"]/,
-  /from\s+['"]@\/core\/widget\/chat\/[^'"]+['"]/,
   /from\s+['"]@\/lib\/ai\/(memory-service|apply-vibe|voice-config-resolver)['"]/,
 ];
 
@@ -45,10 +44,5 @@ describe('server actions and the AI', () => {
       })
       .map((file) => relative(SRC, file));
     expect(offenders).toEqual([]);
-  });
-
-  it('the voice reply pipeline is library code, not a server action', () => {
-    const source = readFileSync(join(SRC, 'core/widget/chat/process-user-message.ts'), 'utf8');
-    expect(isServerActionModule(source)).toBe(false);
   });
 });

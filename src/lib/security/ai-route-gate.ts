@@ -1,9 +1,9 @@
 /**
  * Access gates for every route that reaches the AI.
  *
- * gateAiRoute: the shared voice and chat routes (/api/ai/speech, /api/ai/stt,
- * /api/chat/voice, /api/chat/send-anon), which signed-in consoles and the
- * anonymous widget both call.
+ * gateAiRoute: the shared voice routes (/api/ai/speech, /api/ai/stt), which
+ * signed-in consoles and the anonymous widget both call. Anonymous widget
+ * callers are also metered against their account's voice allowance there.
  *
  * gateSignedInAiRoute: console-only AI routes (/api/ai/generate-response,
  * extract-client-info, sync-brand, apply-vibe, voice-design, automotive),

@@ -143,6 +143,35 @@ const PERSONA_PRIORITY_DIRECTIVES = `
 - If the Knowledge Base defines a specific role (e.g. a named co-pilot, official team member), adopt that exact identity verbatim and do NOT use generic phrasing like "your business's AI assistant".
 `;
 
+/**
+ * One knowledge base entry as the prompt shows it: a numbered title line and a
+ * details line, both sanitised. Shared by the inline catalog and the widget's
+ * per-turn knowledge message, so an entry reads the same in both.
+ */
+export function formatKnowledgeEntry(entry: KnowledgeEntry, position: number): string {
+  const safeTitle = sanitize(entry.title, 150);
+  const safeContent = sanitize(entry.content, 4000);
+  const category = entry.category ? ` (${sanitize(entry.category)})` : '';
+  return [
+    `${position}. ${safeTitle}${category}`,
+    `   - Details: ${safeContent}`,
+  ].join('\n');
+}
+
+/** The heading of the widget's per-turn knowledge message. */
+export const TURN_KNOWLEDGE_HEADING = '=== KNOWLEDGE FOR THIS TURN ===';
+
+/**
+ * How the public surface receives the knowledge base.
+ *  - 'inline': every entry inside the system prompt (process-command and the
+ *    console preview; unchanged).
+ *  - 'per-turn': the widget route. The system prompt only says where the
+ *    knowledge arrives, so it stays byte-identical between turns and Groq
+ *    bills it at the cached rate; the entries chosen for each turn follow in
+ *    a separate message (see lib/ai/widget-knowledge.ts).
+ */
+export type PublicKnowledgeDelivery = 'inline' | 'per-turn';
+
 // ──────────────────────────── Builder ────────────────────────────
 
 export function buildSystemPrompt(
@@ -151,6 +180,7 @@ export function buildSystemPrompt(
   memories: ClientMemoryMap = {},
   surface: 'client' | 'public' = 'client',
   knowledgeEntries: KnowledgeEntry[] = [],
+  knowledgeDelivery: PublicKnowledgeDelivery = 'inline',
 ): string {
   const tenant = tenantData ?? {};
 
@@ -191,20 +221,24 @@ export function buildSystemPrompt(
 
   if (surface === 'public') {
     const hasKnowledge = knowledgeEntries.length > 0;
-    const knowledgeBlock = hasKnowledge
+    const knowledgeBlock = hasKnowledge && knowledgeDelivery === 'per-turn'
+      ? [
+          '',
+          '=== CUSTOM PRODUCT & SERVICE CATALOG ===',
+          `The catalog entries that match the visitor's latest message arrive in a separate message headed "${TURN_KNOWLEDGE_HEADING}", just before that message. They are the authoritative source for products, services, and add-ons. Use them exclusively when answering product questions.`,
+          'If those entries do not cover what the visitor asks, say you will check with the team rather than guess.',
+          '',
+          'UPSELL DIRECTIVES:',
+          '- If the user asks about a product or service, explain its value using those catalog entries.',
+          '- Do not mention generic platform add-ons unless the user specifically asks about integrations.',
+          '- If they want to proceed, direct them to contact the business or visit the integrations page to configure it.',
+        ].join('\n')
+      : hasKnowledge
       ? [
           '',
           '=== CUSTOM PRODUCT & SERVICE CATALOG ===',
           'The following catalog is the authoritative source for products, services, and add-ons. Use it exclusively when answering product questions.',
-          ...knowledgeEntries.map((entry, idx) => {
-            const safeTitle = sanitize(entry.title, 150);
-            const safeContent = sanitize(entry.content, 4000);
-            const category = entry.category ? ` (${sanitize(entry.category)})` : '';
-            return [
-              `${idx + 1}. ${safeTitle}${category}`,
-              `   - Details: ${safeContent}`,
-            ].join('\n');
-          }),
+          ...knowledgeEntries.map((entry, idx) => formatKnowledgeEntry(entry, idx + 1)),
           '',
           'UPSELL DIRECTIVES:',
           '- If the user asks about a product or service, explain its value using the custom catalog above.',
@@ -352,15 +386,7 @@ export function buildSystemPrompt(
           '',
           '=== CUSTOM PRODUCT & SERVICE CATALOG ===',
           'The following catalog is the authoritative source for products, services, and add-ons specific to your tenant. Use it exclusively when answering product or service questions.',
-          ...knowledgeEntries.map((entry, idx) => {
-            const safeTitle = sanitize(entry.title, 150);
-            const safeContent = sanitize(entry.content, 4000);
-            const category = entry.category ? ` (${sanitize(entry.category)})` : '';
-            return [
-              `${idx + 1}. ${safeTitle}${category}`,
-              `   - Details: ${safeContent}`,
-            ].join('\n');
-          }),
+          ...knowledgeEntries.map((entry, idx) => formatKnowledgeEntry(entry, idx + 1)),
           '',
           'UPSELL DIRECTIVES:',
           '- If the user asks about a product or service, explain its value using the custom catalog above.',

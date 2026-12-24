@@ -4,6 +4,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getUserFromRequest } from '@/lib/auth/server';
 import { userCanAccessTenant, tenantForbiddenResponse } from '@/lib/auth/tenant-access';
 import { applyMuteState } from '@/lib/chat/mute-state';
+import { tenantHasFeature } from '@/lib/billing/entitlements';
+import { liveInboxNotIncludedResponse } from '@/lib/billing/feature-responses';
 
 function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -32,6 +34,12 @@ export async function POST(request: NextRequest) {
 
     if (!(await userCanAccessTenant(user.id, tenant.id))) {
       return tenantForbiddenResponse();
+    }
+
+    // Taking over a conversation from the AI is a plan feature. Accounts
+    // that are not capped (reseller-managed clients, demo tenants) have it.
+    if (!(await tenantHasFeature(tenant.id, 'live_inbox'))) {
+      return liveInboxNotIncludedResponse();
     }
 
     const insertPayload: Record<string, unknown> = {

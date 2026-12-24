@@ -3,6 +3,9 @@ import { resolveVoiceConfig } from '@/lib/ai/voice-config-resolver';
 
 import { sttVocabularyPrompt } from '@/lib/ai/stt-vocabulary';
 import { gateAiRoute } from '@/lib/security/ai-route-gate';
+import { checkVoiceAllowance, meterWidgetVoice, type VoiceAllowance } from '@/lib/billing/usage';
+import { scheduleUsageAlert } from '@/lib/billing/usage-alerts';
+import { transcriptionSeconds } from '@/lib/ai/transcription';
 import {
   AUDIO_UPLOAD_MAX_BYTES,
   MULTIPART_OVERHEAD_BYTES,
@@ -59,6 +62,8 @@ function extractGroqError(rawMessage: string): { message: string; type: string |
 
   return { message: rawMessage, type: null };
 }
+
+const STT_MODEL = "whisper-large-v3-turbo";
 
 export async function POST(req: Request) {
   if (!process.env.GROQ_API_KEY) {
@@ -128,6 +133,17 @@ export async function POST(req: Request) {
     return jsonResponse({ error: gate.error }, gate.status);
   }
 
+  // Widget visitors use the account's voice allowance. When it is used up the
+  // widget hides its microphone ({ mode: 'voice_off' }); Whisper is not called.
+  // Signed-in console users are not metered.
+  let voice: VoiceAllowance | null = null;
+  if (gate.caller.kind === 'anon') {
+    voice = await checkVoiceAllowance(gate.caller.tenant.id);
+    if (!voice.ok) {
+      return jsonResponse({ error: 'Voice is not available right now', mode: 'voice_off' }, 403);
+    }
+  }
+
   const rawResellerSlug = formData.get("resellerSlug");
   const resellerSlug = typeof rawResellerSlug === "string" && rawResellerSlug.length > 0 ? rawResellerSlug : null;
 
@@ -167,9 +183,11 @@ export async function POST(req: Request) {
 
     const transcription = await groq.audio.transcriptions.create({
       file: uploadable,
-      model: "whisper-large-v3-turbo",
+      model: STT_MODEL,
       prompt: sttVocabularyPrompt(resolved.tenantName),
-      response_format: "json",
+      // verbose_json carries the audio's duration, which is what a widget
+      // visitor's voice seconds are counted from.
+      response_format: "verbose_json",
       // temperature 0.0 = greedy decoding: the single most-likely token each
       // step. Any >0 introduces sampling randomness, which on quiet/trailing
       // audio chunks makes Whisper hallucinate filler or foreign characters.
@@ -178,6 +196,25 @@ export async function POST(req: Request) {
       // (a common source of stray non-Latin glyphs in the transcript).
       language: "en",
     });
+
+    if (gate.caller.kind === 'anon' && voice?.ok) {
+      const tenantInternalId = gate.caller.tenant.id;
+      const seconds = transcriptionSeconds(transcription);
+      if (seconds === null) {
+        console.error('[STT] Whisper returned no duration; voice seconds not counted');
+      }
+      const accountId = voice.accountId;
+      const appOrigin = new URL(req.url).origin;
+      await meterWidgetVoice({
+        tenantId: tenantInternalId,
+        accountId,
+        seconds: seconds ?? 0,
+        cost: { model: STT_MODEL, sttSeconds: seconds },
+        onAlert: (alert) => {
+          if (accountId) scheduleUsageAlert({ accountId, metric: 'voice_second', alert, appOrigin });
+        },
+      });
+    }
 
     return jsonResponse(
       { text: transcription.text },

@@ -60,3 +60,36 @@ export function repairWavHeader(buffer: Buffer): Buffer {
 
   return patched ?? buffer;
 }
+
+/**
+ * Playing time of a WAV buffer in seconds: the data chunk's size divided by
+ * the byte rate in the fmt chunk. Returns null for anything that is not a
+ * readable PCM WAV. A data chunk that claims more bytes than the buffer holds
+ * (a streaming placeholder) is measured by the bytes actually present.
+ */
+export function wavDurationSeconds(buffer: Buffer): number | null {
+  if (buffer.length < 12) return null;
+  if (buffer.toString('latin1', 0, 4) !== 'RIFF') return null;
+  if (buffer.toString('latin1', 8, 12) !== 'WAVE') return null;
+
+  let byteRate: number | null = null;
+  let offset = 12;
+  while (offset + 8 <= buffer.length) {
+    const chunkId = buffer.toString('latin1', offset, offset + 4);
+    const chunkSize = buffer.readUInt32LE(offset + 4);
+    const payload = offset + 8;
+
+    if (chunkId === 'fmt ' && payload + 12 <= buffer.length) {
+      // fmt payload: format(2) channels(2) sampleRate(4) byteRate(4) ...
+      byteRate = buffer.readUInt32LE(payload + 8);
+    } else if (chunkId === 'data') {
+      if (!byteRate) return null;
+      const present = Math.min(chunkSize, buffer.length - payload);
+      return present / byteRate;
+    }
+
+    if (chunkSize === UNKNOWN_SIZE) return null;
+    offset = payload + chunkSize + (chunkSize % 2);
+  }
+  return null;
+}

@@ -5,6 +5,7 @@ import { getAuthenticatedUser } from '@/lib/auth/server';
 import { getTenantBySlug, type Tenant } from '@/core/tenant/db';
 import { isAnonRateLimited, isUserRateLimited } from '@/lib/rate-limit/tenant-rate-limit';
 import { resolveVoiceConfig } from '@/lib/ai/voice-config-resolver';
+import { checkVoiceAllowance, meterWidgetVoice } from '@/lib/billing/usage';
 import { AUDIO_UPLOAD_MAX_BYTES, MULTIPART_OVERHEAD_BYTES } from '@/lib/security/public-ai-limits';
 
 process.env.GROQ_API_KEY = process.env.GROQ_API_KEY || 'test-groq-key';
@@ -17,6 +18,13 @@ vi.mock('groq-sdk', () => {
   return { default: Groq, toFile: vi.fn().mockImplementation((blob: Blob) => blob) };
 });
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: {} }));
+// Voice metering: a tenant whose account still has voice time (see
+// voice-metering.test.ts for the caps themselves).
+vi.mock('@/lib/billing/usage', () => ({
+  checkVoiceAllowance: vi.fn().mockResolvedValue({ ok: true, accountId: null, capped: false }),
+  meterWidgetVoice: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('@/lib/billing/usage-alerts', () => ({ scheduleUsageAlert: vi.fn() }));
 vi.mock('@/lib/auth/server', () => ({ getAuthenticatedUser: vi.fn() }));
 vi.mock('@/core/tenant/db', () => ({ getTenantBySlug: vi.fn() }));
 vi.mock('@/lib/rate-limit/tenant-rate-limit', () => ({
@@ -110,5 +118,33 @@ describe('POST /api/ai/stt gate', () => {
     expect(res.status).toBe(200);
     expect(mockUserLimit).toHaveBeenCalledWith('user-1', 'stt');
     expect(mockVoiceConfig).toHaveBeenCalledWith({ tenantId: undefined, resellerSlug: 'lcm' });
+  });
+});
+
+describe('POST /api/ai/stt voice caps', () => {
+  it('turns voice off (403 voice_off) before Whisper when the account has no voice time left', async () => {
+    vi.mocked(checkVoiceAllowance).mockResolvedValueOnce({ ok: false, accountId: 'account-1' });
+    const res = await upload(20_000, { tenantId: 'levers-and-locks' });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ mode: 'voice_off' });
+    expect(transcribe).not.toHaveBeenCalled();
+    expect(vi.mocked(meterWidgetVoice)).not.toHaveBeenCalled();
+  });
+
+  it('meters the seconds Whisper heard for an anonymous visitor', async () => {
+    vi.mocked(checkVoiceAllowance).mockResolvedValueOnce({ ok: true, accountId: 'account-1', capped: true });
+    transcribe.mockResolvedValueOnce({ text: 'hello', duration: 3.4 });
+    const res = await upload(20_000, { tenantId: 'levers-and-locks' });
+    expect(res.status).toBe(200);
+    expect(vi.mocked(meterWidgetVoice)).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: TENANT.id, accountId: 'account-1', seconds: 3.4 }),
+    );
+  });
+
+  it('does not meter a signed-in console user', async () => {
+    mockAuth.mockResolvedValue({ user: null, userId: 'user-1', email: 'a@b.co', error: null });
+    await upload(20_000, { resellerSlug: 'lcm' });
+    expect(vi.mocked(checkVoiceAllowance)).not.toHaveBeenCalled();
+    expect(vi.mocked(meterWidgetVoice)).not.toHaveBeenCalled();
   });
 });

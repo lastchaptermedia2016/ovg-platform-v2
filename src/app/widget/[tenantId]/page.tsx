@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import WidgetPresence from "./WidgetPresence";
 import WidgetPreviewOnly from "./WidgetPreviewOnly";
 import { isWidgetLive, viewerCanPreview } from "@/lib/selfserve/widget-live";
+import { widgetPoweredBy } from "@/lib/billing/widget-badge";
 import ChatWidget from "./ChatWidgetClient";
 import { migrateLegacyBranding } from "@/lib/schemas/tenant-config.canonical";
 import type { CanonicalBranding } from "@/lib/schemas/tenant-config.canonical";
@@ -76,6 +77,9 @@ export default async function WidgetPage({
 
   const features = canonicalConfig?.features ?? undefined;
 
+  // "Powered by" badge: shown on plans that do not include removing it.
+  const poweredBy = await widgetPoweredBy(tenantId);
+
   // Live verification logging
   console.log("🎨 WIDGET_CONFIG BRANDING:", rawWidgetConfig);
   console.log("🔧 CANONICAL BRANDING:", canonicalBranding);
@@ -83,7 +87,7 @@ export default async function WidgetPage({
   return (
     <TenantProvider>
       <WidgetPresence tenantId={tenantId} widgetPosition={canonicalBranding?.widgetPosition} />
-      <ChatWidget tenantId={tenantId} branding={canonicalBranding} widgetPosition={canonicalBranding?.widgetPosition} suggestedActions={suggestedActions} greeting={greeting} peekMessage={peekMessage} peekCta={peekCta} peekDelayMs={peekDelayMs} peekDurationMs={peekDurationMs} features={features} />
+      <ChatWidget tenantId={tenantId} branding={canonicalBranding} widgetPosition={canonicalBranding?.widgetPosition} suggestedActions={suggestedActions} greeting={greeting} peekMessage={peekMessage} peekCta={peekCta} peekDelayMs={peekDelayMs} peekDurationMs={peekDurationMs} features={features} poweredBy={poweredBy} />
     </TenantProvider>
   );
 }

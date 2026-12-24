@@ -11,16 +11,48 @@
  * 3. Returns tenant-specific branding, not platform identity
  * 4. Rate-limited by IP to prevent abuse
  * 5. All responses are scoped to the tenant and cannot escalate to client/admin actions
+ *
+ * Usage caps (phase 4 of widget self-serve):
+ * - The server issues the conversation thread id on a visitor's first turn
+ *   (public.widget_begin_turn) and counts turns itself; the browser's history
+ *   and turn count are never trusted.
+ * - A billable conversation is up to widget_turns_per_conversation visitor
+ *   turns. When the account has none left, a new conversation is refused
+ *   before the model is called and the widget shows its lead form instead
+ *   ({ mode: 'lead_form' }). A conversation already under way can finish.
+ * - Usage is recorded (public.record_usage) only after a reply was produced,
+ *   and the cost of serving the turn goes to usage_cost_log.
+ * - What the model receives is bounded by platform_settings: the model and
+ *   reasoning effort, the last widget_history_messages messages, and the
+ *   knowledge entries that fit widget_kb_char_budget. The system prompt is the
+ *   same bytes on every turn so Groq serves it from its prompt cache.
  */
 
 import { NextRequest, NextResponse } from 'next/server';
 import Groq from 'groq-sdk';
+import { z } from 'zod';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getTenantBySlug } from '@/core/tenant/db';
 import { isAnonRateLimited } from '@/lib/rate-limit/tenant-rate-limit';
 import { buildSystemPrompt, type KnowledgeEntry } from '@/lib/ai/system-prompt-builder';
+import { buildTurnKnowledge } from '@/lib/ai/widget-knowledge';
 import { describeTenantPromptProfileFailure, loadTenantPromptProfile } from '@/core/tenant/prompt-profile';
 import { getTenantKnowledgeContext, type KnowledgeItem } from '@/lib/reseller/tenant-knowledge-engine';
+import { CHAT_MESSAGE_MAX_CHARS } from '@/lib/security/public-ai-limits';
+import { loadWidgetCostSettings } from '@/lib/billing/widget-settings';
+import { beginWidgetTurn, logUsageCost, recordUsage, type WidgetTurn } from '@/lib/billing/usage';
+import { scheduleUsageAlert } from '@/lib/billing/usage-alerts';
+import { captureLeadFromMessage } from '@/lib/booking/visitor-lead';
+import type { UpsertLeadResult } from '@/lib/booking/lead-dedup';
+
+const RequestSchema = z.object({
+  text: z.string(),
+  tenantId: z.string().min(1),
+  /** The thread id the server issued on an earlier turn; absent on the first. */
+  conversationId: z.string().nullish(),
+});
+
+type ChatTurn = Extract<WidgetTurn, { ok: true }>;
 
 function clientIp(req: NextRequest): string {
   const fwd = req.headers.get('x-forwarded-for');
@@ -104,6 +136,86 @@ function buildBookingCaptureResponse(): {
   };
 }
 
+/**
+ * The last `limit` messages of a thread, oldest first, in the model's roles:
+ * the visitor is the user; the AI and any person replying from the live inbox
+ * are the assistant.
+ */
+async function loadThreadHistory(
+  tenantInternalId: string,
+  threadId: string,
+  limit: number,
+): Promise<Array<{ role: 'user' | 'assistant'; content: string }>> {
+  if (limit <= 0) return [];
+  const { data, error } = await supabaseAdmin
+    .from('chat_messages')
+    .select('message, role, created_at')
+    .eq('tenant_id', tenantInternalId)
+    .eq('conversation_id', threadId)
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (error) {
+    throw new Error(`thread history could not be read: ${error.message}`);
+  }
+  const rows = (data ?? []) as Array<{ message: string | null; role: string | null }>;
+  return rows
+    .filter((row): row is { message: string; role: string | null } => typeof row.message === 'string' && row.message.trim() !== '')
+    .reverse()
+    .map((row) => ({ role: row.role === 'visitor' ? 'user' : 'assistant', content: row.message }));
+}
+
+async function loadKnowledgeEntries(tenantInternalId: string): Promise<KnowledgeEntry[]> {
+  try {
+    const { items, error } = await getTenantKnowledgeContext(tenantInternalId, supabaseAdmin);
+    if (error || !items) return [];
+    return items.map((item: KnowledgeItem): KnowledgeEntry => ({
+      title: item.title,
+      content: item.content,
+      category: item.category ?? null,
+    }));
+  } catch {
+    // The knowledge base is optional; the assistant answers without it.
+    return [];
+  }
+}
+
+async function saveMessage(tenantInternalId: string, threadId: string, role: 'visitor' | 'agent', message: string) {
+  const { error } = await supabaseAdmin.from('chat_messages').insert({
+    tenant_id: tenantInternalId,
+    sender_id: null,
+    message,
+    role,
+    channel: 'widget',
+    conversation_id: threadId,
+  });
+  if (error) {
+    console.error(`[widget/chat/process] ${role} message not saved:`, error.message);
+  }
+}
+
+/**
+ * Records the conversation once a reply went out, and schedules the usage
+ * email when the account just reached 80% or 100%. A failure here is logged;
+ * the visitor already has the reply.
+ */
+async function recordConversation(turn: ChatTurn, tenantInternalId: string, appOrigin: string) {
+  if (!turn.accountId) return;
+  try {
+    const result = await recordUsage({
+      accountId: turn.accountId,
+      tenantId: tenantInternalId,
+      metric: 'conversation',
+      quantity: 1,
+      conversationKey: turn.conversationKey,
+    });
+    if (result.alert) {
+      scheduleUsageAlert({ accountId: turn.accountId, metric: 'conversation', alert: result.alert, appOrigin });
+    }
+  } catch (err) {
+    console.error('[widget/chat/process] usage not recorded:', err instanceof Error ? err.message : err);
+  }
+}
+
 export async function POST(request: NextRequest) {
   try {
     const apiKey = process.env.GROQ_API_KEY;
@@ -114,39 +226,21 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const groq = new Groq({ apiKey });
-
-    const { text: userMessage, tenantId, conversationId, messages: conversationHistory } = await request.json();
-
-    if (!userMessage || typeof userMessage !== 'string' || !userMessage.trim()) {
+    const parsedBody = RequestSchema.safeParse(await request.json().catch(() => null));
+    if (!parsedBody.success) {
+      return NextResponse.json({ error: 'Invalid request body' }, { status: 400 });
+    }
+    const { tenantId, conversationId } = parsedBody.data;
+    const userMessage = parsedBody.data.text.trim();
+    if (!userMessage) {
       return NextResponse.json({ error: 'Message is required' }, { status: 400 });
     }
-
-    if (!tenantId || typeof tenantId !== 'string') {
-      return NextResponse.json({ error: 'tenantId is required' }, { status: 400 });
+    if (userMessage.length > CHAT_MESSAGE_MAX_CHARS) {
+      return NextResponse.json(
+        { error: `Message must be ${CHAT_MESSAGE_MAX_CHARS} characters or fewer` },
+        { status: 400 },
+      );
     }
-
-    // Normalise conversation history — the widget sends WidgetMessage[] with
-    // { role: 'assistant' | 'user', text: string }. We map to the Groq shape.
-    // Exclude the current user message from history (it is appended separately).
-    const priorMessages: Array<{ role: 'user' | 'assistant'; content: string }> =
-      Array.isArray(conversationHistory)
-        ? conversationHistory
-            .filter(
-              (m): m is { role: string; text: string } =>
-                m != null &&
-                typeof m === 'object' &&
-                typeof m.text === 'string' &&
-                (m.role === 'assistant' || m.role === 'user'),
-            )
-            .map((m) => ({
-              role: m.role as 'user' | 'assistant',
-              content: m.text,
-            }))
-        : [];
-
-    // messageCount = prior turns + the incoming user message
-    const messageCount = priorMessages.length + 1;
 
     // ── Rate Limiting (IP-based for anonymous visitors) ─────────────────
     const ip = clientIp(request);
@@ -159,7 +253,6 @@ export async function POST(request: NextRequest) {
     }
 
     // ── Tenant Resolution ──────────────────────────────────────────────
-    // Use the same pattern as /api/widget/chat/messages which works correctly
     const tenant = await getTenantBySlug(tenantId, supabaseAdmin);
     if (!tenant) {
       return NextResponse.json({ error: 'Unknown tenant' }, { status: 404 });
@@ -178,92 +271,130 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Assistant is unavailable right now' }, { status: 503 });
     }
 
-    // ── Knowledge Base Fetch (optional) ────────────────────────────────
-    // Pull custom product/service catalog for the tenant so the AI can
-    // reference tenant-specific knowledge instead of generic platform catalog.
-    let knowledgeEntries: KnowledgeEntry[] = [];
+    // ── Cost limits (platform_settings) ────────────────────────────────
+    // Missing or invalid settings stop the widget loudly instead of falling
+    // back to an unbounded prompt.
+    let settings;
     try {
-      const { items: kbItems, error: kbError } = await getTenantKnowledgeContext(
-        tenant.id,
-        supabaseAdmin
-      );
-
-      if (!kbError && kbItems && kbItems.length > 0) {
-        knowledgeEntries = kbItems.map((item: KnowledgeItem): KnowledgeEntry => ({
-          title: item.title,
-          content: item.content,
-          category: item.category ?? null,
-        }));
-      }
-    } catch {
-      // Knowledge base is optional; continue without it
-      knowledgeEntries = [];
+      settings = await loadWidgetCostSettings();
+    } catch (err) {
+      console.error('[widget/chat/process] widget cost settings unavailable:', err instanceof Error ? err.message : err);
+      return NextResponse.json({ error: 'Assistant is unavailable right now' }, { status: 503 });
     }
 
-    // ── System Prompt Hydration (PUBLIC SURFACE) ───────────────────────
-    // Build system prompt with PUBLIC surface to enforce:
-    // - Tenant identity (not platform identity)
-    // - Behavioral boundaries (no client/admin escalation)
-    // - Custom product catalog from knowledge base
+    // ── Turn and conversation (server-counted) ─────────────────────────
+    const turn = await beginWidgetTurn(tenant.id, conversationId ?? null, ip);
+    if (!turn.ok) {
+      if (turn.mode === 'thread_limit') {
+        return NextResponse.json(
+          { error: 'Rate limited. Please try again later.' },
+          { status: 429 },
+        );
+      }
+      // No conversation left on the account, or this thread reached its
+      // turn limit: the widget shows its lead form so the visitor can still
+      // leave their details. The model is not called.
+      return NextResponse.json({
+        success: false,
+        mode: 'lead_form',
+        reason: turn.mode,
+        conversationId: turn.threadId,
+      });
+    }
+    const threadId = turn.threadId;
+    const appOrigin = request.nextUrl.origin;
+
+    // History comes from the thread on the server, read before this turn's
+    // message is saved: the last widget_history_messages messages.
+    const priorMessages = await loadThreadHistory(tenant.id, threadId, settings.historyMessages);
+    const previousVisitorMessage =
+      [...priorMessages].reverse().find((m) => m.role === 'user')?.content ?? null;
+
+    await saveMessage(tenant.id, threadId, 'visitor', userMessage);
+
+    // ── Lead capture ───────────────────────────────────────────────────
+    // A message carrying a phone number becomes a LEAD (deduplicated by
+    // phone). A failure is logged and never interrupts the reply.
+    let lead: UpsertLeadResult | null = null;
+    try {
+      lead = await captureLeadFromMessage({ tenantInternalId: tenant.id, threadId, message: userMessage });
+    } catch (err) {
+      console.error('[widget/chat/process] lead capture failed:', err instanceof Error ? err.message : err);
+    }
+
+    // ── Early Booking-Intent Detection (BEFORE the LLM call) ──────────
+    // The widget client keys off `actionType === 'SYSTEM_BOOKING_CAPTURE'`
+    // to show the booking intake UI and persist the lead. Detecting intent
+    // deterministically on the visitor's input BEFORE spending a Groq call
+    // makes booking capture reliable and cheap: the intake script is returned
+    // immediately, with no model involvement. It is still a visitor turn, so
+    // it counts toward the conversation like any other reply.
+    if (detectBookingIntent(userMessage)) {
+      const bookingResponse = buildBookingCaptureResponse();
+      await saveMessage(tenant.id, threadId, 'agent', bookingResponse.summary);
+      await recordConversation(turn, tenant.id, appOrigin);
+      return NextResponse.json({
+        success: true,
+        mode: 'chat',
+        conversationId: threadId,
+        response: bookingResponse.summary,
+        summary: bookingResponse.summary,
+        actionType: bookingResponse.actionType,
+        payload: bookingResponse.payload,
+        lead,
+      });
+    }
+
+    // ── System Prompt (PUBLIC SURFACE, identical on every turn) ────────
+    // The knowledge base is not inlined: the system prompt only says where
+    // it arrives, and the entries chosen for this turn follow in their own
+    // message, so the system prompt's bytes never change between turns.
+    const knowledgeEntries = await loadKnowledgeEntries(tenant.id);
     const systemPrompt = buildSystemPrompt(
       profileResult.profile,
       {}, // No client branding for public widget
       {}, // No memories for anonymous visitors
       'public', // ← PUBLIC SURFACE BOUNDARY
-      knowledgeEntries
+      knowledgeEntries,
+      'per-turn',
     );
-
-    // ── User Message Persistence (audit trail) ────────────────────────
-    try {
-      await supabaseAdmin.from('chat_messages').insert({
-        tenant_id: tenant.id,
-        sender_id: null,
-        message: userMessage.trim(),
-        role: 'visitor',
-        channel: 'widget',
-        conversation_id: conversationId,
-      });
-    } catch {
-      // Non-blocking: message logging failure doesn't block AI response
-    }
-
-    // ── Early Booking-Intent Detection (BEFORE the LLM call) ──────────
-    // The widget client keys off `actionType === 'SYSTEM_BOOKING_CAPTURE'`
-    // to show the booking intake UI and persist the lead. If we wait until
-    // after the LLM call, the model frequently returns raw conversational
-    // analysis (e.g. "User wants to book an appointment. Must use booking
-    // intake script.") instead of the structured action — which triggers
-    // output_parse_failed / 500 errors and silently drops the capture.
-    //
-    // Detecting intent deterministically on the visitor's input BEFORE
-    // spending a Groq call makes booking capture reliable and cheap: the
-    // intake script is returned immediately, with no model involvement.
-    // Non-booking messages still flow through the LLM below.
-    if (detectBookingIntent(userMessage.trim())) {
-      const bookingResponse = buildBookingCaptureResponse();
-      return NextResponse.json({
-        success: true,
-        response: bookingResponse.summary,
-        summary: bookingResponse.summary,
-        actionType: bookingResponse.actionType,
-        payload: bookingResponse.payload,
-      });
-    }
+    const turnKnowledge = buildTurnKnowledge({
+      entries: knowledgeEntries,
+      latestMessage: userMessage,
+      previousMessage: previousVisitorMessage,
+      charBudget: settings.kbCharBudget,
+    });
 
     // ── AI Completion (Groq) ───────────────────────────────────────────
-    // Non-streaming completion using the PUBLIC system prompt.
-    // Conversation history is included so the model maintains context across
-    // turns and doesn't re-introduce itself.
+    const groq = new Groq({ apiKey });
     const completion = await groq.chat.completions.create({
-      model: 'openai/gpt-oss-20b',
+      model: settings.model,
+      reasoning_effort: settings.reasoningEffort,
       messages: [
         { role: 'system', content: systemPrompt },
         ...priorMessages,
-        { role: 'user', content: userMessage.trim() },
+        ...(turnKnowledge ? [{ role: 'system' as const, content: turnKnowledge }] : []),
+        { role: 'user', content: userMessage },
       ],
       temperature: 0.7,
       max_tokens: 900,
       stream: false,
+    });
+
+    // What the turn cost to serve, whatever came back.
+    const usage = completion.usage;
+    await logUsageCost({
+      account_id: turn.accountId,
+      tenant_id: tenant.id,
+      conversation_id: threadId,
+      turn_index: turn.turnIndex,
+      model: completion.model || settings.model,
+      prompt_tokens: usage?.prompt_tokens ?? null,
+      cached_tokens: usage?.prompt_tokens_details?.cached_tokens ?? null,
+      completion_tokens: usage?.completion_tokens ?? null,
+      reasoning_tokens: usage?.completion_tokens_details?.reasoning_tokens ?? null,
+      tts_characters: null,
+      stt_seconds: null,
     });
 
     const rawAiResponse = completion.choices[0]?.message?.content || '';
@@ -278,33 +409,21 @@ export async function POST(request: NextRequest) {
     // ── Greeting Sanitizer ─────────────────────────────────────────────
     // Deterministically strip any accidental re-introduction on follow-up
     // turns — the LLM prompt alone cannot guarantee this 100% of the time.
-    const aiResponse = sanitizeOngoingResponse(rawAiResponse.trim(), messageCount);
+    // messageCount = prior messages + the incoming visitor message.
+    const aiResponse = sanitizeOngoingResponse(rawAiResponse.trim(), priorMessages.length + 1).trim();
 
-    // ── AI Response Persistence ────────────────────────────────────────
-    try {
-      await supabaseAdmin.from('chat_messages').insert({
-        tenant_id: tenant.id,
-        sender_id: null,
-        message: aiResponse.trim(),
-        role: 'agent',
-        channel: 'widget',
-        conversation_id: conversationId,
-      });
-    } catch {
-      // Non-blocking: response logging failure doesn't block response return
-    }
-
-    // ── Lead capture moved to /api/chat/send-anon ──────────────────────
-    // The widget UI submits visitor messages through send-anon, which owns
-    // the lead-capture interceptor (parseVisitorContact + tenant_appointments
-    // insert). Keeping capture there avoids double-inserts if both routes fire.
+    await saveMessage(tenant.id, threadId, 'agent', aiResponse);
+    await recordConversation(turn, tenant.id, appOrigin);
 
     return NextResponse.json({
       success: true,
-      response: aiResponse.trim(),
-      summary: aiResponse.trim(),
+      mode: 'chat',
+      conversationId: threadId,
+      response: aiResponse,
+      summary: aiResponse,
       actionType: 'CLIENT_NOP',
       payload: {},
+      lead,
     });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Internal server error';

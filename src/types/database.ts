@@ -105,8 +105,92 @@ export interface BillingAccountRecord {
   country_code: string | null;
   currency: string | null;
   status: BillingAccountStatus;
+  /** The plan the account is on (plans.key); null until it has one. */
+  plan_key: string | null;
   created_at: string;
   updated_at: string;
+}
+
+/** What a plan switches on, read from plans.features. */
+export interface PlanFeatures {
+  /** The widget hides its "powered by" credit. */
+  badge_off: boolean;
+  /** The team can take over live chats from the inbox. */
+  live_inbox: boolean;
+  white_label: boolean;
+  workspace_switcher: boolean;
+}
+
+/** plans row: a widget plan's limits and features. */
+export interface PlanRecord {
+  key: string;
+  name: string;
+  sort_order: number;
+  conversations_included: number;
+  voice_seconds_included: number;
+  max_widgets: number;
+  max_domains_per_widget: number;
+  allowance_shared: boolean;
+  features: PlanFeatures;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export type PlanCurrency = 'ZAR' | 'USD';
+
+/** plan_prices row as the browser may read it (no provider fields). */
+export interface PlanPriceRecord {
+  id: string;
+  plan_key: string;
+  currency: PlanCurrency;
+  billing_interval: 'month';
+  amount_minor: number;
+  is_active: boolean;
+}
+
+/** The units usage is counted in. */
+export type UsageMetricKey = 'conversation' | 'voice_second';
+
+/** usage_counters row: one metric of one account for one period. */
+export interface UsageCounterRecord {
+  account_id: string;
+  metric: UsageMetricKey;
+  period_start: string;
+  period_end: string;
+  used: number;
+  credit_used: number;
+  alert_eighty_at: string | null;
+  alert_hundred_at: string | null;
+  updated_at: string;
+}
+
+/** usage_credits row: top-up credit an account holds. */
+export interface UsageCreditRecord {
+  id: string;
+  account_id: string;
+  metric: UsageMetricKey;
+  quantity_total: number;
+  quantity_remaining: number;
+  source: 'pack' | 'grant';
+  provider_ref: string | null;
+  expires_at: string;
+  created_at: string;
+}
+
+/** A usage_cost_log row as the server writes it (id and created_at default). */
+export interface UsageCostLogInsert {
+  account_id: string | null;
+  tenant_id: string | null;
+  conversation_id: string | null;
+  turn_index: number | null;
+  model: string | null;
+  prompt_tokens: number | null;
+  cached_tokens: number | null;
+  completion_tokens: number | null;
+  reasoning_tokens: number | null;
+  tts_characters: number | null;
+  stt_seconds: number | null;
 }
 
 export type AccountMemberRole = 'owner' | 'admin' | 'member';

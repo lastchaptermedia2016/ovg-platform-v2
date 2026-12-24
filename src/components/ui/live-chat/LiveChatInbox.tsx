@@ -99,6 +99,29 @@ export function LiveChatInbox({ tenantId, accessToken }: LiveChatInboxProps) {
 
   const supabase = useMemo(() => createClient(), []);
 
+  // Taking over a conversation (replying, pausing the AI) is a plan feature.
+  // null until the server answers; the controls show only when it is included.
+  const [canTakeOver, setCanTakeOver] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!tenantId) return;
+    let cancelled = false;
+    const loadEntitlements = async () => {
+      const token = accessToken || (await supabase.auth.getSession()).data.session?.access_token;
+      const headers: Record<string, string> = {};
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      const res = await fetch(`/api/client/entitlements?tenantId=${encodeURIComponent(tenantId)}`, { headers });
+      if (!res.ok) return;
+      const body = (await res.json()) as { features?: { live_inbox?: boolean } };
+      if (!cancelled) setCanTakeOver(body.features?.live_inbox === true);
+    };
+    loadEntitlements().catch((err) => {
+      console.error('[LiveChatInbox] plan features could not be read:', err);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [tenantId, accessToken, supabase]);
+
   const hydratEd = useRef(false);
   const hydrateSession = useCallback(async () => {
     if (hydratEd.current) return;
@@ -697,6 +720,7 @@ export function LiveChatInbox({ tenantId, accessToken }: LiveChatInboxProps) {
                           AI paused
                         </span>
                       )}
+                      {canTakeOver && (
                       <button
                         type="button"
                         onClick={handleMuteToggle}
@@ -719,6 +743,7 @@ export function LiveChatInbox({ tenantId, accessToken }: LiveChatInboxProps) {
                           </>
                         )}
                       </button>
+                      )}
                     </div>
                   </div>
                   <div className="h-72 overflow-y-auto px-4 py-3 space-y-2 scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent">
@@ -749,6 +774,12 @@ export function LiveChatInbox({ tenantId, accessToken }: LiveChatInboxProps) {
                     ))}
                     <div ref={messagesEndRef} />
                   </div>
+                  {canTakeOver === false && (
+                    <p className="px-3 py-3 text-xs text-zinc-400">
+                      Replying to visitors yourself is not included in your plan. The AI keeps answering them.
+                    </p>
+                  )}
+                  {canTakeOver && (
                   <div className="flex items-center gap-2 bg-slate-900/50 border border-white/10 focus-within:border-cyan-500/50 rounded-xl px-3 py-3">
                     <input
                       type="text"
@@ -773,6 +804,7 @@ export function LiveChatInbox({ tenantId, accessToken }: LiveChatInboxProps) {
                       <Send className="h-4 w-4" />
                     </button>
                   </div>
+                  )}
                 </>
               ) : (
                 <div className="flex h-72 items-center justify-center text-xs text-zinc-500">

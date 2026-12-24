@@ -100,11 +100,11 @@ describe('gateAiRoute: anonymous callers', () => {
 
   it('admits an active tenant and limits on its internal id, the caller IP and the scope', async () => {
     const result = await gateAiRoute(req({ 'x-forwarded-for': '203.0.113.9, 10.0.0.1' }), {
-      scope: 'chat-voice',
+      scope: 'stt',
       tenantIdentifier: 'levers-and-locks',
     });
     expect(result).toEqual({ ok: true, caller: { kind: 'anon', tenant: TENANT } });
-    expect(mockAnonLimit).toHaveBeenCalledWith(TENANT.id, '203.0.113.9', 'chat-voice');
+    expect(mockAnonLimit).toHaveBeenCalledWith(TENANT.id, '203.0.113.9', 'stt');
   });
 });
 

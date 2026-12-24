@@ -212,7 +212,7 @@ auth posture each generally follows (the two-step perimeter is `getAuthenticated
 | Reseller | `/api/reseller/*`, `/api/resellers/*` | Tenant provisioning, signals, tenant knowledge, branding, assets | Authenticated + slug ownership |
 | Tenant config | `/api/tenants/*` | Config, pricing, AI engine, integration suite updates | Authenticated + `validateTenantOwnership` |
 | Chat / Live | `/api/chat/*` | Conversations, messages, mute, read state, voice | Authenticated for reads; service-role for state |
-| Shared voice and chat | `/api/ai/speech`, `/api/ai/stt`, `/api/chat/voice`, `/api/chat/send-anon` | TTS, STT, voice chat, visitor message capture | Session (per-user limit) or active `tenantId` + per-IP and per-tenant limit; size caps in `src/lib/security/public-ai-limits.ts` |
+| Shared voice | `/api/ai/speech`, `/api/ai/stt` | TTS, STT | Session (per-user limit) or active `tenantId` + per-IP and per-tenant limit; widget visitors metered against the account's voice allowance; size caps in `src/lib/security/public-ai-limits.ts` |
 | Auth | `/api/auth/*` | SSR callback, reseller-slug update | Public (registration expected) |
 | Integrations | `/api/integrations`, `/api/integrations/booking-bridge` | Integration suites, booking bridge | Authenticated |
 | Admin | `/api/admin/cleanup-tenants` | Tenant cleanup | Service role |

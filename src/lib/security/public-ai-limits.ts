@@ -1,7 +1,8 @@
 /**
  * Input caps and identifier rules for the shared voice and chat routes that
- * the public widget and the consoles call (/api/ai/speech, /api/ai/stt,
- * /api/chat/voice, /api/chat/send-anon).
+ * the public widget and the consoles call (/api/ai/speech, /api/ai/stt), and
+ * the widget's own chat and lead routes (/api/widget/chat/process,
+ * /api/widget/lead).
  *
  * One module so every route, test and the embed loader agree on the same
  * numbers. Each cap bounds what one request can cost on Groq or in storage.

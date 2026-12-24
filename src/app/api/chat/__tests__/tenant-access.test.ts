@@ -6,6 +6,7 @@ import { NextRequest } from 'next/server';
 const mocks = vi.hoisted(() => ({
   user: { id: 'client-a' } as { id: string } | null,
   canAccess: false,
+  liveInbox: true,
   writes: [] as string[],
 }));
 
@@ -21,6 +22,10 @@ vi.mock('@/lib/auth/tenant-access', () => ({
   userCanAccessTenant: vi.fn(async () => mocks.canAccess),
   tenantForbiddenResponse: () =>
     new Response(JSON.stringify({ error: 'You do not have access to this tenant' }), { status: 403 }),
+}));
+
+vi.mock('@/lib/billing/entitlements', () => ({
+  tenantHasFeature: vi.fn(async () => mocks.liveInbox),
 }));
 
 vi.mock('@/lib/chat/mute-state', () => ({
@@ -63,6 +68,7 @@ function post(url: string, body: unknown, method = 'POST') {
 beforeEach(() => {
   mocks.user = { id: 'client-a' };
   mocks.canAccess = false;
+  mocks.liveInbox = true;
   mocks.writes.length = 0;
   vi.mocked(userCanAccessTenant).mockClear();
 });
@@ -110,6 +116,33 @@ describe('live chat routes still serve a user with access', () => {
 
   it('conversations: 200 for a user with access', async () => {
     mocks.canAccess = true;
+    const res = await conversationsGET(new NextRequest('http://localhost/api/chat/conversations?tenantId=client-b'));
+    expect(res.status).toBe(200);
+  });
+});
+
+describe('replying and pausing the AI follow the plan', () => {
+  it('send: 403 naming the feature, nothing written, when the plan has no live inbox', async () => {
+    mocks.canAccess = true;
+    mocks.liveInbox = false;
+    const res = await sendPOST(post('/api/chat/send', { tenantId: 'client-b', message: 'hi' }));
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ feature: 'live_inbox' });
+    expect(mocks.writes).toEqual([]);
+  });
+
+  it('mute: 403 naming the feature, nothing written, when the plan has no live inbox', async () => {
+    mocks.canAccess = true;
+    mocks.liveInbox = false;
+    const res = await mutePOST(post('/api/chat/mute', { tenantId: 'client-b', conversationId: CONVERSATION, action: 'mute' }));
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ feature: 'live_inbox' });
+    expect(mocks.writes).toEqual([]);
+  });
+
+  it('conversations: still readable without the feature', async () => {
+    mocks.canAccess = true;
+    mocks.liveInbox = false;
     const res = await conversationsGET(new NextRequest('http://localhost/api/chat/conversations?tenantId=client-b'));
     expect(res.status).toBe(200);
   });
