@@ -2750,7 +2750,7 @@ export function ClientBrandingStudio({
 
         <div className="relative rounded-lg overflow-hidden h-[440px]">
           <ChatWidget
-            tenantId=""
+            tenantId={clientId}
             branding={canonicalBranding}
             preview
             liveDraft={{

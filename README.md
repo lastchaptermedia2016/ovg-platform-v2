@@ -233,7 +233,7 @@ POST /api/chat/voice                     # Voice chat session
 POST /api/ai/speech                      # Text-to-Speech (Groq Orpheus) — single TTS source of truth for all surfaces
 
 ## Client (Zeeder) Surface
-POST /api/client/process-command         # Zeeder client voice/text command processing — anon-tolerant (widget embed)
+POST /api/client/process-command         # Client console assistant + Studio test chat — signed-in only (members of the tenant's account, reseller/admin staff)
 POST /api/client/update-studio-config    # Persist white-label branding (brandName) from Studio
 
 ## Tenant Management
@@ -388,7 +388,7 @@ user_resellers {
 --   Index: idx_system_tasks_status_created (status, created_at ASC)
 --   RLS: enabled; service_role only (dispatcher insert + worker update)
 
--- Anonymous chat booking-capture leads (written by /api/client/process-command)
+-- Chat booking-capture leads (written by the console assistant's /api/client/process-command; never by the Studio test chat)
 tenant_appointments {
   id: uuid (PK, NOT NULL, default gen_random_uuid())
   tenant_id: uuid (FK → tenants.id, NULL)  # internal tenant id (resolved from public tenant_id)
@@ -432,12 +432,12 @@ rate_limits {
   1. Canonical server-side authentication using `supabase.auth.getUser()`.
   2. Strict multi-tenant isolation validation matching `user_id` and `reseller_slug` against the `user_resellers` table.
 
-### Anonymous Public Widget Endpoint (`/api/client/process-command`)
-The chat widget embed calls this route from arbitrary third-party domains with **no session**.
-- **Anonymous allowlist** — anon callers are restricted to `CLIENT_NOP`, `SYSTEM_HELP` (restricted, hardcoded line, no capability list), and `SYSTEM_BOOKING_CAPTURE`. Branding/persona/telemetry mutations and integration `functionCall` execution are blocked for anon.
-- **CORS `*` is deliberate, not assumed-safe** — a `tenantId` is public by design, so any origin can call the endpoint. The real abuse boundary is the rate limiter, not CORS.
-- **Dual-key Supabase rate limiter** (`src/lib/rate-limit/tenant-rate-limit.ts`): composite `t:<tenantId>|ip:<ip>` cap (15/60s) stops single-IP bursts; tenant-only `t:<tenantId>` cap (200/60s) stops an IP-rotating botnet. Backed by the `rate_limits` table + `check_rate_limit` RPC so it holds under serverless. Fails **open** on DB error (a blip never locks out visitors).
-- **Booking capture** — booking-intent utterances force `SYSTEM_BOOKING_CAPTURE`; `buildBookingCapture` (`src/lib/booking/booking-capture.ts`) extracts contact details from the LLM's structured payload and falls back to free-text regex, then inserts a `tenant_appointments` row with `status: 'LEAD'`. The anon path performs no other persistence (no conversation/message logging). Malformed/non-object LLM JSON (e.g. a bare `null`) is coerced to an empty object so capture/routing degrades gracefully via the text fallback instead of throwing.
+### Console Assistant Endpoint (`/api/client/process-command`)
+The client console's assistant and the Studio's test chat of the widget call this route. Visitors on third-party sites use the separate widget route (`/api/widget/chat/process`).
+- **Signed in only** — `gateSignedInAiRoute('client-command')` answers 401 without a session and rate limits each user (429) before any tenant lookup or model call.
+- **Tenant access** — a named `tenantId` must pass `user_can_access_tenant` (members of the tenant's account, the reseller's staff, admins), else 403; with no `tenantId` the route uses the tenant the console has open (`resolve_client_tenant`). Same-origin only: no CORS headers, no `OPTIONS` handler.
+- **Studio test chat** (`context.surface: 'chat-widget-embed'`) answers as the live widget would: only `CLIENT_NOP`, `SYSTEM_HELP` (restricted, no capability list) and `SYSTEM_BOOKING_CAPTURE`, with no tenant mutations or integration calls. It saves nothing (no lead, no visitor or client memory, no conversation log) and is metered like a widget visitor turn: `widget_begin_turn` before it answers (honouring the account's conversation cap and the per-thread and daily thread limits), the model cost in `usage_cost_log`, and `record_usage` once a reply was served. The test thread id goes back to the widget as `testThreadId`.
+- **Booking capture** — booking-intent utterances force `SYSTEM_BOOKING_CAPTURE`; `buildBookingCapture` (`src/lib/booking/booking-capture.ts`) extracts contact details from the LLM's structured payload and falls back to free-text regex. The console assistant upserts a `tenant_appointments` `LEAD`; the test chat does not. Malformed/non-object LLM JSON (e.g. a bare `null`) is coerced to an empty object so capture degrades gracefully via the text fallback.
 
 ### 🚀 Performance Features
 - **Sub-500ms Response**: Voice command to UI update
