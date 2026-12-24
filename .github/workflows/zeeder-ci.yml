@@ -203,6 +203,14 @@ jobs:
       - name: Run Usage Caps Tests
         run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/usage_caps.test.sql
 
+      # Payments apply once and only at the catalogue price; a double payment
+      # is refunded; a failed renewal is retried on days 1, 3 and 6, then
+      # suspended after 7 days and ended 30 days later; upgrades are prorated
+      # now and downgrades wait for the renewal; packs grant credit once; data
+      # is deleted 90 days after the end, never for reseller-managed accounts.
+      - name: Run Paystack Billing Tests
+        run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/paystack_billing.test.sql
+
       # When a database step fails, print the database server's own log. psql
       # only sees "server closed the connection"; the server log names the
       # signal and the exact statement that was running when it stopped.
