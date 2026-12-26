@@ -54,3 +54,17 @@ describe('themeVariables', () => {
     }
   });
 });
+
+describe('themeVariables panel border', () => {
+  it('adds a soft see-through hairline from the brand border colour', () => {
+    expect(themeVariables('#e8032c', '#D4AF37')['--lc-panel-border']).toBe(
+      'color-mix(in srgb, #d4af37 25%, transparent)',
+    );
+  });
+
+  it('leaves the neutral line when the brand has no border colour', () => {
+    for (const missing of [null, undefined, '', 'gold']) {
+      expect(themeVariables('#e8032c', missing)).not.toHaveProperty('--lc-panel-border');
+    }
+  });
+});

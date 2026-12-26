@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { TENANT_PROVIDER_EMBED, providerBrandFromRow, type ProviderBrand } from '@/lib/branding/provider-brand';
+import { TENANT_PROVIDER_EMBED, providerBorderFromRow, providerBrandFromRow, type ProviderBrand } from '@/lib/branding/provider-brand';
 
 /** What the client console header and footer show for the open tenant. */
 export interface ClientConsoleBrand {
@@ -7,6 +7,8 @@ export interface ClientConsoleBrand {
   businessName: string | null;
   /** The reseller the client buys from, or null when it cannot be read. */
   provider: ProviderBrand | null;
+  /** The reseller's panel border colour (branding_colors.border), or null for the neutral line. */
+  panelBorder: string | null;
 }
 
 /**
@@ -26,9 +28,10 @@ export async function loadClientConsoleBrand(
     .eq('id', tenantId)
     .maybeSingle();
 
-  if (error || !data) return { businessName: null, provider: null };
+  if (error || !data) return { businessName: null, provider: null, panelBorder: null };
 
   const row = data as { name?: unknown; provider?: unknown };
   const businessName = typeof row.name === 'string' && row.name.trim() ? row.name.trim() : null;
-  return { businessName, provider: providerBrandFromRow(row.provider) };
+  const provider = providerBrandFromRow(row.provider);
+  return { businessName, provider, panelBorder: provider ? providerBorderFromRow(row.provider) : null };
 }

@@ -23,10 +23,17 @@ export const NEUTRAL_ACCENT = '#e6e7eb';
  */
 export const THEME_PORTAL_ID = 'lc-theme-portal';
 
+/**
+ * How strong the panel border colour shows: a soft, see-through hairline, so
+ * the accent stays the one colour that says "press here".
+ */
+export const PANEL_BORDER_STRENGTH = 25;
+
 /** WCAG AA for body text. */
 const MIN_TEXT_CONTRAST = 4.5;
 
-export type ThemeVariables = Record<'--lc-accent' | '--lc-on-accent' | '--lc-accent-text', string>;
+export type ThemeVariables = Record<'--lc-accent' | '--lc-on-accent' | '--lc-accent-text', string> &
+  Partial<Record<'--lc-panel-border', string>>;
 
 interface Rgb {
   r: number;
@@ -90,13 +97,22 @@ export function accentForText(accent: string, surface: string = THEME_SURFACE): 
 
 /**
  * The CSS variables for one brand. Pass the brand's six-digit hex accent, or
- * null when the brand has none (the theme then stays neutral).
+ * null when the brand has none (the theme then stays neutral). Pass the
+ * brand's panel border colour to tint the glass panels' hairline; without one
+ * the panels keep the neutral white line.
  */
-export function themeVariables(accent: string | null | undefined): ThemeVariables {
+export function themeVariables(
+  accent: string | null | undefined,
+  panelBorder?: string | null,
+): ThemeVariables {
   const fill = accent && parseHex(accent) ? toHex(parseHex(accent) as Rgb) : NEUTRAL_ACCENT;
+  const border = panelBorder ? parseHex(panelBorder) : null;
   return {
     '--lc-accent': fill,
     '--lc-on-accent': textOnAccent(fill),
     '--lc-accent-text': accentForText(fill),
+    ...(border
+      ? { '--lc-panel-border': `color-mix(in srgb, ${toHex(border)} ${PANEL_BORDER_STRENGTH}%, transparent)` }
+      : {}),
   };
 }

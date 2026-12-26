@@ -23,7 +23,7 @@ export default function SelfServeShell({
   children: ReactNode;
 }) {
   const themeStyle = {
-    ...themeVariables(brand.accentColor),
+    ...themeVariables(brand.accentColor, brand.panelBorder),
     ...(brand.backdropImage ? { '--lc-backdrop-image': `url('${brand.backdropImage}')` } : {}),
   } as CSSProperties;
 

@@ -43,6 +43,8 @@ export interface PlatformBrand {
     accent: string;
     /** White from the logo background. */
     paper: string;
+    /** Soft gold for the glass panels' hairline (shown at low strength, see lib/branding/theme.ts). */
+    border: string;
   };
   /** The picture behind the homepage and the self-serve pages' glass, from /public. */
   backdropImage: string;
@@ -103,6 +105,7 @@ export const PLATFORM_BRAND: PlatformBrand = {
     ink: '#121318',
     accent: '#e8032c',
     paper: '#ffffff',
+    border: '#d4af37',
   },
   backdropImage: '/home-bg.jpg',
   routes: {

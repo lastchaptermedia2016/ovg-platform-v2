@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { TENANT_PROVIDER_EMBED, providerBrandFromRow } from '../provider-brand';
+import { TENANT_PROVIDER_EMBED, providerBorderFromRow, providerBrandFromRow } from '../provider-brand';
 import { loadClientConsoleBrand } from '@/lib/client/console-brand';
 
 describe('providerBrandFromRow', () => {
@@ -50,11 +50,29 @@ describe('loadClientConsoleBrand', () => {
     expect(brand).toEqual({
       businessName: 'Levers and Locks',
       provider: { name: 'Acme Digital', primaryColor: null, logoUrl: null },
+      panelBorder: null,
     });
   });
 
   it('shows no brand when the lookup fails', async () => {
     const { supabase } = client({ data: null, error: { message: 'boom' } });
-    expect(await loadClientConsoleBrand(supabase, 't-1')).toEqual({ businessName: null, provider: null });
+    expect(await loadClientConsoleBrand(supabase, 't-1')).toEqual({ businessName: null, provider: null, panelBorder: null });
+  });
+});
+
+describe('providerBorderFromRow', () => {
+  it('reads branding_colors.border, then branding.border', () => {
+    expect(
+      providerBorderFromRow({ name: 'A', logo_url: null, branding_colors: { border: '#D4AF37' }, branding: null }),
+    ).toBe('#d4af37');
+    expect(
+      providerBorderFromRow({ name: 'A', logo_url: null, branding_colors: {}, branding: { border: '#112233' } }),
+    ).toBe('#112233');
+  });
+
+  it('is null when the row has no valid border colour or cannot be read', () => {
+    expect(providerBorderFromRow({ name: 'A', logo_url: null, branding_colors: { border: 'gold' }, branding: null })).toBeNull();
+    expect(providerBorderFromRow({ name: 'A', logo_url: null, branding_colors: null, branding: null })).toBeNull();
+    expect(providerBorderFromRow(null)).toBeNull();
   });
 });

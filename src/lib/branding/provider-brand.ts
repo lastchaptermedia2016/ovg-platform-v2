@@ -11,7 +11,7 @@
  */
 
 import { z } from 'zod';
-import { brandFromReseller, type EmailBrand } from '@/lib/email/templates/brand';
+import { brandFromReseller, toBrandColor, type EmailBrand } from '@/lib/email/templates/brand';
 
 /** Name, accent colour and logo of the provider (same shape as the email brand). */
 export type ProviderBrand = EmailBrand;
@@ -41,4 +41,21 @@ export function providerBrandFromRow(row: unknown): ProviderBrand | null {
   const parsed = ProviderRowSchema.safeParse(row);
   if (!parsed.success || !parsed.data.name.trim()) return null;
   return brandFromReseller(parsed.data);
+}
+
+function readColor(source: Record<string, unknown> | null, key: string): string | null {
+  const value = source?.[key];
+  return typeof value === 'string' ? toBrandColor(value.trim()) : null;
+}
+
+/**
+ * The provider's panel border colour for the Night studio theme:
+ * branding_colors.border first, then branding.border. Null when the row has
+ * none or cannot be read, and the panels then keep the neutral line, so a
+ * client never gets another brand's border.
+ */
+export function providerBorderFromRow(row: unknown): string | null {
+  const parsed = ProviderRowSchema.safeParse(row);
+  if (!parsed.success) return null;
+  return readColor(parsed.data.branding_colors, 'border') ?? readColor(parsed.data.branding, 'border');
 }

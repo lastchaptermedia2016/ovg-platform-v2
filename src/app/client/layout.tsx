@@ -134,7 +134,7 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
   // Night studio theme in the provider's accent. Until the brand is read, and
   // for a provider with no colour, the theme stays neutral: a client never
   // sees another company's colour.
-  const themeStyle = themeVariables(provider?.primaryColor ?? null) as CSSProperties;
+  const themeStyle = themeVariables(provider?.primaryColor ?? null, consoleBrand?.panelBorder ?? null) as CSSProperties;
 
   const innerContent = (
     <div

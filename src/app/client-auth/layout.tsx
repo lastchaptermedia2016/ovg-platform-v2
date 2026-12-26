@@ -10,7 +10,7 @@ import { themeFontClasses } from '@/lib/branding/theme-fonts';
  */
 export default function ClientAuthLayout({ children }: { children: ReactNode }) {
   const themeStyle = {
-    ...themeVariables(PLATFORM_BRAND.colors.accent),
+    ...themeVariables(PLATFORM_BRAND.colors.accent, PLATFORM_BRAND.colors.border),
     '--lc-backdrop-image': `url('${PLATFORM_BRAND.backdropImage}')`,
   } as CSSProperties;
 
