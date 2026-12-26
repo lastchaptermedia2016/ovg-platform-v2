@@ -117,7 +117,8 @@ export function formatPlanCount(value: number): string {
  * How a plan's widget and website allowance reads on a plan card, in one
  * line. Customers see a widget as their assistant, and websitesPerWidget is
  * a ceiling, so a plan reads "1 assistant on up to 2 websites" rather than
- * listing widgets and websites as two separate numbers.
+ * listing widgets and websites as two separate numbers. More than one widget
+ * is only sold to agencies, one per client, so a multi-widget plan says so.
  */
 export function assistantsAndWebsitesLine(
   allowances: Pick<WidgetPlanAllowances, 'widgets' | 'websitesPerWidget'>,
@@ -135,7 +136,7 @@ export function assistantsAndWebsitesLine(
     websitesPerWidget === 1 ? '1 website' : `up to ${formatPlanCount(websitesPerWidget)} websites`;
   return widgets === 1
     ? `1 assistant on ${websites}`
-    : `${formatPlanCount(widgets)} assistants, each on ${websites}`;
+    : `${formatPlanCount(widgets)} assistants (one per client), each on ${websites}`;
 }
 
 /**
