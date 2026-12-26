@@ -35,6 +35,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getTenantBySlug } from '@/core/tenant/db';
 import { isAnonRateLimited } from '@/lib/rate-limit/tenant-rate-limit';
 import { buildSystemPrompt, type KnowledgeEntry } from '@/lib/ai/system-prompt-builder';
+import { historyWithGreeting, widgetGreetingFromConfig } from '@/lib/widget/greeting';
 import { buildTurnKnowledge } from '@/lib/ai/widget-knowledge';
 import { describeTenantPromptProfileFailure, loadTenantPromptProfile } from '@/core/tenant/prompt-profile';
 import { getTenantKnowledgeContext, type KnowledgeItem } from '@/lib/reseller/tenant-knowledge-engine';
@@ -306,7 +307,12 @@ export async function POST(request: NextRequest) {
 
     // History comes from the thread on the server, read before this turn's
     // message is saved: the last widget_history_messages messages.
-    const priorMessages = await loadThreadHistory(tenant.id, threadId, settings.historyMessages);
+    // A new thread starts with the greeting the widget showed the visitor, so
+    // the model knows it has already said hello.
+    const priorMessages = historyWithGreeting(
+      await loadThreadHistory(tenant.id, threadId, settings.historyMessages),
+      widgetGreetingFromConfig(profileResult.profile.widget_config),
+    );
     const previousVisitorMessage =
       [...priorMessages].reverse().find((m) => m.role === 'user')?.content ?? null;
 

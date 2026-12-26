@@ -4,6 +4,7 @@ import { getPublicWidgetConfig } from "@/core/tenant/db";
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
 import { after } from "next/server";
+import { resolveWidgetGreeting } from "@/lib/widget/greeting";
 import { embeddingSiteHost } from "@/lib/widget/site-host";
 import { recordWidgetSighting } from "@/lib/widget/sightings";
 import WidgetPresence from "./WidgetPresence";
@@ -78,7 +79,9 @@ export default async function WidgetPage({
 
   const suggestedActions = canonicalConfig?.suggestedActions ?? [];
 
-  const greeting = canonicalConfig?.greeting ?? "";
+  // The client's greeting, or the standard one: the same rule the chat route
+  // uses to tell the model what the visitor was greeted with.
+  const greeting = resolveWidgetGreeting(canonicalConfig?.greeting);
 
   // Teaser popup copy for the minimized widget; undefined → widget falls back
   // to its neutral default message and "Chat with us →" CTA.
