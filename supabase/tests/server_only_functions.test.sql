@@ -20,7 +20,8 @@ begin
          'sync_reseller_branding',
          'reserve_booking_slot',
          'cleanup_expired_visitor_memories',
-         'check_rate_limit'
+         'check_rate_limit',
+         'record_widget_sighting'
        )
   loop
     found := found + 1;
@@ -34,8 +35,8 @@ begin
       raise exception 'FAIL: the server can no longer run %', fn;
     end if;
   end loop;
-  if found <> 5 then
-    raise exception 'FAIL: expected 5 server-only functions, found %', found;
+  if found <> 6 then
+    raise exception 'FAIL: expected 6 server-only functions, found %', found;
   end if;
 end $$;
 
@@ -148,3 +149,15 @@ end $$;
 rollback;
 
 select 'server-only function checks passed' as result;
+
+-- Widget sightings are read and written by the server alone.
+do $$
+begin
+  if not (select relrowsecurity from pg_class where oid = 'public.widget_sightings'::regclass) then
+    raise exception 'FAIL: widget_sightings has row-level security off';
+  end if;
+  if has_table_privilege('anon', 'public.widget_sightings', 'select')
+     or has_table_privilege('authenticated', 'public.widget_sightings', 'select') then
+    raise exception 'FAIL: widget_sightings is readable outside the server';
+  end if;
+end $$;

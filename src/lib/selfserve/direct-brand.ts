@@ -1,4 +1,5 @@
 import { PLATFORM_BRAND, brandName } from '@/config/platform-brand';
+import { providerBorderFromRow } from '@/lib/branding/provider-brand';
 import { brandFromReseller } from '@/lib/email/templates/brand';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import type { ResellerRecord } from '@/types/database';
@@ -16,6 +17,14 @@ export interface SelfServeBrand {
   name: string;
   /** Six-digit hex colour for buttons and links. */
   accentColor: string;
+  /**
+   * The picture behind the glass, from /public, or null for the plain dark
+   * backdrop. The self-serve pages always belong to the direct reseller, the
+   * platform itself, so they use the platform's picture.
+   */
+  backdropImage: string | null;
+  /** Hex colour for the glass panels' hairline, or null for the neutral line. */
+  panelBorder: string | null;
   logo: {
     src: string;
     alt: string;
@@ -33,6 +42,8 @@ export function platformSelfServeBrand(): SelfServeBrand {
   return {
     name,
     accentColor: PLATFORM_BRAND.colors.accent,
+    backdropImage: PLATFORM_BRAND.backdropImage,
+    panelBorder: PLATFORM_BRAND.colors.border,
     logo: {
       src: PLATFORM_BRAND.logo.src,
       alt: PLATFORM_BRAND.logo.alt,
@@ -51,6 +62,8 @@ export function selfServeBrandFromReseller(row: ResellerBrandRow | null): SelfSe
   return {
     name: fromRow.name,
     accentColor: fromRow.primaryColor ?? fallback.accentColor,
+    backdropImage: fallback.backdropImage,
+    panelBorder: providerBorderFromRow(row) ?? fallback.panelBorder,
     logo: fromRow.logoUrl
       ? { src: fromRow.logoUrl, alt: fromRow.name, onPlate: false, remote: true }
       : { ...fallback.logo, alt: fromRow.name },

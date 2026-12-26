@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { browserAppUrl, widgetEmbedHtml } from '@/lib/widget/embed-code';
+import type { WidgetSite } from '@/lib/client/dashboard-summary';
+import { RelativeTime } from '@/components/client/dashboard/RelativeTime';
 
 type InstallState =
   | { kind: 'loading' }
@@ -16,7 +18,14 @@ type InstallState =
  * account is live is the database's call (billing_status_is_live), the same
  * rule the public widget page applies.
  */
-export default function InstallWidgetCard({ tenantId }: { tenantId: string }) {
+export default function InstallWidgetCard({
+  tenantId,
+  sites,
+}: {
+  tenantId: string;
+  /** Websites where the widget has loaded, newest first; undefined while unknown. */
+  sites?: WidgetSite[];
+}) {
   const [state, setState] = useState<InstallState>({ kind: 'loading' });
   const [copied, setCopied] = useState(false);
 
@@ -76,10 +85,8 @@ export default function InstallWidgetCard({ tenantId }: { tenantId: string }) {
   };
 
   return (
-    <section className="w-full rounded-2xl border border-white/10 bg-slate-950/15 p-5 backdrop-blur-md md:p-6">
-      <h2 className="font-agrandir text-sm font-semibold uppercase tracking-widest text-zinc-200">
-        Install on your website
-      </h2>
+    <section id="install" className="lc-panel w-full scroll-mt-6 rounded-2xl p-5 md:p-6">
+      <h2 className="font-lc-display text-base font-semibold text-zinc-100">Install on your website</h2>
 
       {state.kind === 'loading' && <p className="mt-3 text-xs text-zinc-400">Checking your plan…</p>}
 
@@ -102,7 +109,7 @@ export default function InstallWidgetCard({ tenantId }: { tenantId: string }) {
           <p className="text-xs text-zinc-400">
             Paste this just before the closing &lt;/body&gt; tag on every page where the assistant should appear.
           </p>
-          <pre className="overflow-x-auto rounded-lg bg-black/50 p-3 text-xs text-cyan-200">
+          <pre className="overflow-x-auto rounded-lg border border-white/10 bg-black/50 p-3 text-xs text-zinc-200">
             <code>{state.embedCode}</code>
           </pre>
           <button
@@ -112,8 +119,33 @@ export default function InstallWidgetCard({ tenantId }: { tenantId: string }) {
           >
             {copied ? 'Copied' : 'Copy code'}
           </button>
+          <InstallStatus sites={sites} />
         </div>
       )}
     </section>
+  );
+}
+
+/** Where the code is running: the newest site that loaded it, or a note that none has yet. */
+function InstallStatus({ sites }: { sites?: WidgetSite[] }) {
+  if (!sites) return null;
+  const [latest, ...others] = sites;
+  if (!latest) {
+    return (
+      <p className="flex items-center gap-2 text-xs text-zinc-400">
+        <span className="inline-block h-2 w-2 rounded-full bg-zinc-500" aria-hidden="true" />
+        Not seen on a website yet. This updates once a page with the code loads.
+      </p>
+    );
+  }
+  return (
+    <p className="flex flex-wrap items-center gap-x-2 text-xs text-zinc-300">
+      <span className="inline-block h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />
+      <span>
+        Live on <span className="font-semibold text-zinc-100">{latest.host}</span>, seen{' '}
+        <RelativeTime at={latest.lastSeenAt} />
+      </span>
+      {others.length > 0 && <span className="text-zinc-500">and {others.length} more</span>}
+    </p>
   );
 }

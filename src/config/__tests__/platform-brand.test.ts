@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { isValidHexColor } from '@/lib/colors';
-import { PLATFORM_BRAND, assistantName, brandName, mailtoHref, whatsappHref } from '../platform-brand';
+import { PLATFORM_BRAND, assistantName, brandName, mailtoHref, platformWordmarkParts, whatsappHref } from '../platform-brand';
 
 const PUBLIC_DIR = join(process.cwd(), 'public');
 
@@ -65,5 +65,18 @@ describe('contact links', () => {
   it('builds a mailto link with an encoded subject', () => {
     expect(mailtoHref('a@b.co')).toBe('mailto:a@b.co');
     expect(mailtoHref('a@b.co', 'Website enquiry')).toBe('mailto:a@b.co?subject=Website%20enquiry');
+  });
+});
+
+describe('platformWordmarkParts', () => {
+  it("splits the platform's own name into its wordmark, whatever the spacing or case", () => {
+    expect(platformWordmarkParts('Lastchapter AI')).toEqual(PLATFORM_BRAND.wordmark);
+    expect(platformWordmarkParts('  lastchapter   ai ')).toEqual(PLATFORM_BRAND.wordmark);
+  });
+
+  it("leaves a reseller's own name alone", () => {
+    expect(platformWordmarkParts('Acme Digital')).toBeNull();
+    expect(platformWordmarkParts('Lastchapter AI Partners')).toBeNull();
+    expect(platformWordmarkParts('')).toBeNull();
   });
 });

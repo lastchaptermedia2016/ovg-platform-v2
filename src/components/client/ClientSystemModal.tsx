@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { X, ArrowRight } from 'lucide-react';
+import { THEME_PORTAL_ID } from '@/lib/branding/theme';
 import {
   CLIENT_SYSTEM_REGISTRY,
   CLIENT_SYSTEM_TABS,
@@ -43,7 +44,9 @@ export function ClientSystemModal({
   const router = useRouter();
   const initialCategory: ClientSystemCategory = intent ? 'general' : defaultCategory;
   const [active, setActive] = useState<ClientSystemCategory>(initialCategory);
-  // The portal target (document.body) only exists in the browser. Referencing it
+  // The portal target only exists in the browser. Inside the console it is the
+  // theme's portal root, so the modal keeps the brand accent; elsewhere (the
+  // login page) it is document.body. Referencing it
   // directly avoids an effect/setState and any hydration mismatch — the modal
   // renders null until `open` is true anyway, so first-render output matches SSR.
   const mounted = typeof document !== 'undefined';
@@ -96,9 +99,9 @@ export function ClientSystemModal({
       {/* Backdrop — clicking it dismisses the modal instantly. */}
       <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
 
-      <div className="relative w-full max-w-md rounded-2xl border border-white/10 bg-slate-950/95 p-5 shadow-[0_0_50px_rgba(0,229,255,0.15)]">
+      <div className="relative w-full max-w-md rounded-2xl border border-lc-line bg-slate-950/95 p-5 shadow-[0_0_50px_color-mix(in_srgb,var(--lc-accent,#e6e7eb)_15%,transparent)]">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-white font-agrandir">System</h2>
+          <h2 className="text-sm font-semibold text-white font-lc-display">System</h2>
           <button
             type="button"
             onClick={onClose}
@@ -118,8 +121,8 @@ export function ClientSystemModal({
               role="tab"
               aria-selected={active === tab.id}
               onClick={() => setActive(tab.id)}
-              className={`flex-1 rounded-md px-2 sm:px-3 py-1.5 text-[11px] font-semibold transition-colors font-agrandir min-h-[44px] ${
-                active === tab.id ? 'bg-cyan-500/15 text-cyan-300' : 'text-zinc-400 hover:text-white'
+              className={`flex-1 rounded-md px-2 sm:px-3 py-1.5 text-[11px] font-semibold transition-colors font-lc-display min-h-[44px] ${
+                active === tab.id ? 'bg-lc-accent/15 text-lc-accent-text' : 'text-zinc-400 hover:text-white'
               }`}
             >
               {tab.label}
@@ -131,7 +134,7 @@ export function ClientSystemModal({
            {visibleItems.map((item) => (
             <li key={item.id} className="rounded-xl border border-white/5 bg-white/5 p-3">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-semibold text-cyan-300 font-agrandir">{item.label}</p>
+                <p className="text-xs font-semibold text-lc-accent-text font-lc-display">{item.label}</p>
                 {item.requiresAuth && (
                   <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-amber-300">
                     auth
@@ -143,7 +146,7 @@ export function ClientSystemModal({
                 <button
                   type="button"
                   onClick={() => navigate(item.action!.href)}
-                  className="mt-2 inline-flex items-center gap-1 rounded-lg border border-cyan-500/30 bg-cyan-500/15 px-2.5 py-1 text-[10px] font-semibold text-cyan-200 transition-colors hover:bg-cyan-500/25 font-agrandir"
+                  className="mt-2 inline-flex items-center gap-1 rounded-lg border border-lc-accent-text/30 bg-lc-accent/15 px-2.5 py-1 text-[10px] font-semibold text-lc-accent-text transition-colors hover:bg-lc-accent/25 font-lc-display"
                 >
                   {item.action.label}
                   <ArrowRight className="h-3 w-3" />
@@ -159,6 +162,6 @@ export function ClientSystemModal({
         </p>
       </div>
     </div>,
-    document.body,
+    document.getElementById(THEME_PORTAL_ID) ?? document.body,
   );
 }

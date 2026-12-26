@@ -64,7 +64,7 @@ export function LayerControls({ title, layer, onChange, allowBlur = false, onFil
         <select
           value={layer.type}
           onChange={(e) => handleTypeChange(e.target.value as LayerType)}
-          className="w-full px-3 py-2 rounded-lg bg-slate-900 text-white border border-white/10 focus:border-cyan-500 outline-none transition-colors text-sm"
+          className="w-full px-3 py-2 rounded-lg bg-slate-900 text-white border border-white/10 focus:border-lc-accent-text outline-none transition-colors text-sm"
           aria-label={`${title} background type`}
         >
           {TYPE_OPTIONS.map((opt) => (
@@ -116,7 +116,7 @@ export function LayerControls({ title, layer, onChange, allowBlur = false, onFil
                   value={layer.value ?? ''}
                   onChange={(e) => update({ value: e.target.value })}
                   placeholder="#1A73E8"
-                  className="flex-1 px-3 py-2 rounded-lg bg-slate-900 text-white border border-white/10 focus:border-cyan-500 outline-none transition-colors text-sm font-mono"
+                  className="flex-1 px-3 py-2 rounded-lg bg-slate-900 text-white border border-white/10 focus:border-lc-accent-text outline-none transition-colors text-sm font-mono"
                   aria-label={`${title} color value`}
                 />
               </div>
@@ -133,10 +133,10 @@ export function LayerControls({ title, layer, onChange, allowBlur = false, onFil
                   type="checkbox"
                   checked={layer.backdropBlur}
                   onChange={(e) => update({ backdropBlur: e.target.checked })}
-                  className="accent-cyan-500"
+                  className="accent-lc-accent"
                   aria-label={`${title} backdrop blur`}
                 />
-                <span className="text-sm text-zinc-300 font-agrandir">Backdrop Blur</span>
+                <span className="text-sm text-zinc-300 font-lc-display">Backdrop Blur</span>
               </label>
             )}
           </>

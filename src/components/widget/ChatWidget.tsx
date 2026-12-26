@@ -5,6 +5,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   MessageCircle, X, Send, Mic, MicOff, RefreshCw, Volume2, VolumeX, ShieldCheck,
 } from "lucide-react";
+import { ProviderCredit } from "@/components/branding/ProviderCredit";
+import { DEFAULT_WIDGET_GREETING, resolveWidgetGreeting } from "@/lib/widget/greeting";
 import { Button } from "@/components/ui/button";
 import { useAnonVoice } from "@/hooks/useAnonVoice";
 import { generateBrandingCSS } from "@/lib/branding/css-generator";
@@ -34,7 +36,7 @@ interface WidgetConfig {
 const defaultConfig: WidgetConfig = {
   primaryColor: "#0097b2",
   aiName: "Assistant",
-  greeting: "Hi there! How can I help you today?",
+  greeting: DEFAULT_WIDGET_GREETING,
   peekText: "Have a question? We're here to help.",
   syncBadgeText: "VIP BOOKING SECURED • SYNCED TO SANCTUARY",
   phone: "27760330046",
@@ -270,7 +272,7 @@ const ChatWidget = ({
   const previewRef = useRef(preview);
 
   const [messages, setMessages] = useState<WidgetMessage[]>(() => {
-    const effectiveGreeting = greeting || (defaultConfig.greeting ?? "");
+    const effectiveGreeting = resolveWidgetGreeting(greeting);
     if (preview) {
       const now = Date.now();
       return [
@@ -516,7 +518,7 @@ const ChatWidget = ({
   }, []);
 
   const resetChat = useCallback(() => {
-    const effectiveGreeting = greeting ?? defaultConfig.greeting ?? "";
+    const effectiveGreeting = resolveWidgetGreeting(greeting);
     const initialGreeting: WidgetMessage = {
       id: Date.now().toString(),
       role: "assistant",
@@ -542,7 +544,7 @@ const ChatWidget = ({
     setHasConsent(true);
     setShowConsent(false);
     localStorage.setItem("ovgweb_ai_consent", "true");
-    const effectiveGreeting = greeting ?? defaultConfig.greeting ?? "";
+    const effectiveGreeting = resolveWidgetGreeting(greeting);
     const welcome: WidgetMessage = {
       id: Date.now().toString(),
       role: "assistant",
@@ -566,7 +568,7 @@ const ChatWidget = ({
       // so we explicitly trigger TTS once per session.
       if (!greetedRef.current && speakGreeting && voiceEnabled) {
         greetedRef.current = true;
-        const effectiveGreeting = greeting ?? defaultConfig.greeting ?? "";
+        const effectiveGreeting = resolveWidgetGreeting(greeting);
         if (effectiveGreeting.trim()) {
           console.log('[ChatWidget] Playing returning-visitor voice greeting');
           void playTts(effectiveGreeting.trim());
@@ -577,7 +579,7 @@ const ChatWidget = ({
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const effectiveGreeting = greeting ?? defaultConfig.greeting ?? "";
+    const effectiveGreeting = resolveWidgetGreeting(greeting);
     const id = setTimeout(() => {
       setMessages(prev => {
         const next = [...prev];
@@ -1731,7 +1733,7 @@ const ChatWidget = ({
 
           {poweredBy && !preview && (
             <div className="px-4 py-1 text-center text-[10px] text-gray-400 bg-black/30">
-              Powered by {poweredBy}
+              Powered by <ProviderCredit name={poweredBy} />
             </div>
           )}
         </div>

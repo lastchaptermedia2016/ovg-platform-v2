@@ -101,23 +101,23 @@ export default function SystemMicButton({ onTranscriptChange, onRecordingStateCh
   const isExecuting = isProcessing || mode === 'executing';
 
   // ── CSS class computation ──────────────────────────────────────────
-  // All gold values are driven by the reseller's dynamic brand accent
-  // (`--w-accent`, injected from branding_colors) with a luxury gold
-  // fallback, so the mic inherits the database-driven theme.
+  // The mic takes the console's brand accent (the theme variables that the
+  // client layout sets from the client's reseller), so it never shows a
+  // colour from another brand.
 
-  const borderColor = hasError ? 'border-red-500' : 'border-[color:var(--w-accent,#FFD700)]';
+  const borderColor = hasError ? 'border-red-500' : 'border-lc-accent-text';
 
   const glowClass = isExecuting
-    ? 'zeeder-pulse-animation'
+    ? 'lc-pulse-animation'
     : isListening
-      ? 'shadow-[0_0_16px_var(--w-accent,#FFD700)]'
+      ? 'shadow-[0_0_16px_var(--lc-accent-text,#e6e7eb)]'
       : isSpeaking
-        ? 'shadow-[0_0_10px_var(--w-accent,#FFD700)]'
+        ? 'shadow-[0_0_10px_var(--lc-accent-text,#e6e7eb)]'
         : hasError
           ? 'shadow-[0_0_12px_rgba(239,68,68,0.6)]'
-          : 'shadow-[0_0_6px_var(--w-accent,#FFD700)]';
+          : 'shadow-[0_0_6px_var(--lc-accent-text,#e6e7eb)]';
 
-  const iconColor = isListening ? 'text-black' : 'text-[color:var(--w-accent,#FFD700)]';
+  const iconColor = isListening ? 'text-lc-on-accent' : 'text-lc-accent-text';
 
   const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
@@ -176,12 +176,12 @@ export default function SystemMicButton({ onTranscriptChange, onRecordingStateCh
           border ${borderColor}
           ${glowClass}
           transition-all duration-300 ease-out
-          focus:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--w-accent,#FFD700)]/50 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950
+          focus:outline-none focus-visible:ring-2 focus-visible:ring-lc-accent-text/50 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950
           disabled:opacity-60 disabled:cursor-not-allowed
           cursor-pointer select-none
-          font-agrandir
+          font-lc-display
         `}
-        style={{ touchAction: 'none', ...(isListening ? { backgroundColor: 'var(--w-accent, #FFD700)' } : {}) }}
+        style={{ touchAction: 'none', ...(isListening ? { backgroundColor: 'var(--lc-accent, #e6e7eb)' } : {}) }}
       >
         {/* ── Mic Icon ─────────────────────────────────────────────── */}
         <svg
@@ -203,24 +203,24 @@ export default function SystemMicButton({ onTranscriptChange, onRecordingStateCh
 
         {/* ── Processing spinner ring (visible only while executing) ── */}
         {isExecuting && (
-          <span className="absolute inset-0 rounded-full border-2 border-transparent border-t-[color:var(--w-accent,#FFD700)] animate-spin pointer-events-none" />
+          <span className="absolute inset-0 rounded-full border-2 border-transparent border-t-lc-accent-text animate-spin pointer-events-none" />
         )}
       </button>
 
       {/* ── "Listening..." label (visible only while capturing) ──── */}
       {isListening && (
-        <span className="absolute -bottom-5 left-1/2 -translate-x-1/2 text-[7px] md:text-[8px] tracking-[0.15em] uppercase text-[color:var(--w-accent,#FFD700)] font-agrandir whitespace-nowrap animate-pulse">
+        <span className="absolute -bottom-5 left-1/2 -translate-x-1/2 text-[7px] md:text-[8px] tracking-[0.15em] uppercase text-lc-accent-text font-lc-display whitespace-nowrap animate-pulse">
           Listening...
         </span>
       )}
 
       {/* ── "Speaking..." label (visible only while TTS audio plays) ──── */}
       {isSpeaking && !isListening && (
-        <span className="absolute -bottom-5 left-1/2 -translate-x-1/2 text-[7px] md:text-[8px] tracking-[0.15em] uppercase text-[color:var(--w-accent,#FFD700)] font-agrandir whitespace-nowrap animate-pulse flex items-center gap-1">
+        <span className="absolute -bottom-5 left-1/2 -translate-x-1/2 text-[7px] md:text-[8px] tracking-[0.15em] uppercase text-lc-accent-text font-lc-display whitespace-nowrap animate-pulse flex items-center gap-1">
           <span className="inline-flex gap-[2px]">
-            <span className="w-[2px] h-2 bg-[color:var(--w-accent,#FFD700)] animate-pulse" style={{ animationDelay: '0ms' }} />
-            <span className="w-[2px] h-2 bg-[color:var(--w-accent,#FFD700)] animate-pulse" style={{ animationDelay: '120ms' }} />
-            <span className="w-[2px] h-2 bg-[color:var(--w-accent,#FFD700)] animate-pulse" style={{ animationDelay: '240ms' }} />
+            <span className="w-[2px] h-2 bg-lc-accent-text animate-pulse" style={{ animationDelay: '0ms' }} />
+            <span className="w-[2px] h-2 bg-lc-accent-text animate-pulse" style={{ animationDelay: '120ms' }} />
+            <span className="w-[2px] h-2 bg-lc-accent-text animate-pulse" style={{ animationDelay: '240ms' }} />
           </span>
           Speaking...
         </span>
@@ -228,7 +228,7 @@ export default function SystemMicButton({ onTranscriptChange, onRecordingStateCh
 
       {/* ── "Local Engine Active" badge (visible only on Web Speech fallback) ──── */}
       {sttFallback && !isListening && (
-        <span className="absolute -bottom-5 left-1/2 -translate-x-1/2 text-[7px] md:text-[8px] tracking-[0.12em] uppercase text-amber-300 font-agrandir whitespace-nowrap">
+        <span className="absolute -bottom-5 left-1/2 -translate-x-1/2 text-[7px] md:text-[8px] tracking-[0.12em] uppercase text-amber-300 font-lc-display whitespace-nowrap">
           Local Engine Active
         </span>
       )}

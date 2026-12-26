@@ -29,7 +29,7 @@ function SizeErrorModal({ isOpen, onClose }: SizeErrorModalProps) {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
             </svg>
           </div>
-          <h3 className="text-lg font-semibold text-white font-agrandir">File Size Limit Exceeded</h3>
+          <h3 className="text-lg font-semibold text-white font-lc-display">File Size Limit Exceeded</h3>
         </div>
         <div className="p-5">
           <p className="text-zinc-300 text-sm leading-relaxed">
@@ -40,7 +40,7 @@ function SizeErrorModal({ isOpen, onClose }: SizeErrorModalProps) {
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-2.5 rounded-lg bg-cyan-500/20 border border-cyan-500/30 text-cyan-300 text-sm font-medium uppercase tracking-wider hover:bg-cyan-500/30 transition-colors focus:outline-none focus:ring-2 focus:ring-cyan-500/50"
+            className="px-5 py-2.5 rounded-lg bg-lc-accent/20 border border-lc-accent-text/30 text-lc-accent-text text-sm font-medium uppercase tracking-wider hover:bg-lc-accent/30 transition-colors focus:outline-none focus:ring-2 focus:ring-lc-accent-text/50"
             autoFocus
           >
             Acknowledge
@@ -111,7 +111,7 @@ export function AssetUploader({
   return (
     <>
       <div className="space-y-2">
-        <label className="block text-sm font-medium text-zinc-300 mb-1 font-agrandir">
+        <label className="block text-sm font-medium text-zinc-300 mb-1 font-lc-display">
           {label}
         </label>
         <input
@@ -119,7 +119,7 @@ export function AssetUploader({
           value={value ?? ''}
           onChange={(e) => onChange(e.target.value)}
           placeholder="https://cdn.example.com/bg.jpg"
-          className="w-full px-3 py-2 rounded-lg bg-slate-900 text-white border border-white/10 focus:border-cyan-500 outline-none transition-colors text-sm"
+          className="w-full px-3 py-2 rounded-lg bg-slate-900 text-white border border-white/10 focus:border-lc-accent-text outline-none transition-colors text-sm"
           aria-label={label}
         />
         <div className="flex items-center gap-3">
@@ -127,7 +127,7 @@ export function AssetUploader({
             type="button"
             onClick={() => inputRef.current?.click()}
             disabled={uploading}
-            className="text-xs px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 hover:border-cyan-500/50 text-zinc-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            className="text-xs px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 hover:border-lc-accent-text/50 text-zinc-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {uploading ? 'Uploading…' : (uploadLabel ?? 'Upload image')}
           </button>

@@ -78,3 +78,12 @@ describe('buildSystemPrompt: white-label provider branding', () => {
     expect(prompt).toContain('a client of "Other Co"');
   });
 });
+
+describe('buildSystemPrompt: no second introduction after the widget greeting', () => {
+  it('tells the model it has already greeted and never to introduce itself unasked', () => {
+    const prompt = buildSystemPrompt({ name: 'Kaap Coffee' }, {}, {}, 'public', []);
+    expect(prompt).toContain('That greeting is your first message in this conversation, so you have already said hello.');
+    expect(prompt).toContain('Never open a reply with a greeting or an introduction of yourself, on any turn.');
+    expect(prompt).not.toContain('open with your warm greeting');
+  });
+});

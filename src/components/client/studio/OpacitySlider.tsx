@@ -24,7 +24,7 @@ export function OpacitySlider({
   return (
     <div className="space-y-1">
       <div className="flex items-center justify-between">
-        <label className="block text-sm font-medium text-zinc-300 font-agrandir">
+        <label className="block text-sm font-medium text-zinc-300 font-lc-display">
           Opacity
         </label>
         <span className="text-xs text-zinc-400">{Math.round(value * 100)}%</span>
@@ -36,7 +36,7 @@ export function OpacitySlider({
         step={step}
         value={value}
         onChange={(e) => onChange(parseFloat(e.target.value))}
-        className="w-full accent-cyan-500"
+        className="w-full accent-lc-accent"
         aria-label="Layer opacity"
       />
     </div>

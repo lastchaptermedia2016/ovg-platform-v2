@@ -13,7 +13,7 @@ import { createClient } from '@/lib/supabase/client';
 const MIN_PASSWORD_LENGTH = 8;
 
 const inputClass =
-  'w-full rounded-lg border border-gray-300 px-4 py-2.5 text-gray-900 outline-none transition focus:border-transparent focus:ring-2 focus:ring-[var(--ss-accent)]';
+  'lc-field w-full rounded-lg px-4 py-2.5 transition';
 
 interface SignUpFormProps {
   plan: WidgetPlanId | null;
@@ -109,13 +109,13 @@ export default function SignUpForm({ plan, initialError, brandName, termsHref, p
 
   if (sentTo) {
     return (
-      <div role="status" className="space-y-3 text-sm text-gray-700">
-        <p className="text-base font-semibold text-gray-900">Check your email</p>
+      <div role="status" className="space-y-3 text-sm text-lc-text">
+        <p className="text-base font-semibold text-lc-text">Check your email</p>
         <p>
-          We sent a link to <span className="font-medium text-gray-900">{sentTo}</span>. Open it to confirm your
+          We sent a link to <span className="font-medium text-lc-text">{sentTo}</span>. Open it to confirm your
           address and finish setting up your assistant.
         </p>
-        <p className="text-gray-500">Nothing there after a few minutes? Check your spam folder.</p>
+        <p className="text-lc-muted">Nothing there after a few minutes? Check your spam folder.</p>
       </div>
     );
   }
@@ -126,20 +126,20 @@ export default function SignUpForm({ plan, initialError, brandName, termsHref, p
         type="button"
         onClick={handleGoogle}
         disabled={submitting}
-        className="flex w-full items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-800 transition hover:bg-gray-50 disabled:opacity-60"
+        className="flex w-full items-center justify-center gap-2 rounded-lg border border-lc-line bg-white/5 px-4 py-2.5 text-sm font-semibold text-lc-text transition hover:bg-white/10 disabled:opacity-60"
       >
         Continue with Google
       </button>
 
-      <div className="flex items-center gap-3 text-xs uppercase tracking-wide text-gray-400">
-        <span className="h-px flex-1 bg-gray-200" />
+      <div className="flex items-center gap-3 text-xs uppercase tracking-wide text-lc-subtle">
+        <span className="h-px flex-1 bg-lc-line" />
         or with email
-        <span className="h-px flex-1 bg-gray-200" />
+        <span className="h-px flex-1 bg-lc-line" />
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <div>
-          <label htmlFor="signup-name" className="mb-1 block text-sm font-medium text-gray-700">
+          <label htmlFor="signup-name" className="mb-1 block text-sm font-medium text-lc-text">
             Your name
           </label>
           <input
@@ -154,7 +154,7 @@ export default function SignUpForm({ plan, initialError, brandName, termsHref, p
           />
         </div>
         <div>
-          <label htmlFor="signup-email" className="mb-1 block text-sm font-medium text-gray-700">
+          <label htmlFor="signup-email" className="mb-1 block text-sm font-medium text-lc-text">
             Email
           </label>
           <input
@@ -168,7 +168,7 @@ export default function SignUpForm({ plan, initialError, brandName, termsHref, p
           />
         </div>
         <div>
-          <label htmlFor="signup-password" className="mb-1 block text-sm font-medium text-gray-700">
+          <label htmlFor="signup-password" className="mb-1 block text-sm font-medium text-lc-text">
             Password
           </label>
           <input
@@ -181,15 +181,15 @@ export default function SignUpForm({ plan, initialError, brandName, termsHref, p
             onChange={(e) => setPassword(e.target.value)}
             className={inputClass}
           />
-          <p className="mt-1 text-xs text-gray-500">At least {MIN_PASSWORD_LENGTH} characters.</p>
+          <p className="mt-1 text-xs text-lc-muted">At least {MIN_PASSWORD_LENGTH} characters.</p>
         </div>
 
-        <label className="flex items-start gap-2 text-sm text-gray-700">
+        <label className="flex items-start gap-2 text-sm text-lc-text">
           <input
             type="checkbox"
             checked={agreed}
             onChange={(e) => setAgreed(e.target.checked)}
-            className="mt-0.5 h-4 w-4 rounded border-gray-300 accent-[var(--ss-accent)]"
+            className="mt-0.5 h-4 w-4 rounded border-lc-line accent-lc-accent"
           />
           <span>
             I agree to the {brandName} <LegalLink href={termsHref}>terms of service</LegalLink> and{' '}
@@ -197,10 +197,10 @@ export default function SignUpForm({ plan, initialError, brandName, termsHref, p
           </span>
         </label>
 
-        <CaptchaField captcha={captcha} action="sign-up" theme="light" />
+        <CaptchaField captcha={captcha} action="sign-up" theme="dark" />
 
         {error && (
-          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p role="alert" className="rounded-lg border border-red-400/30 bg-red-500/15 px-3 py-2 text-sm text-red-200">
             {error}
           </p>
         )}
@@ -208,15 +208,15 @@ export default function SignUpForm({ plan, initialError, brandName, termsHref, p
         <button
           type="submit"
           disabled={submitting || !captcha.ready}
-          className="w-full rounded-lg bg-[var(--ss-accent)] px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-60"
+          className="w-full rounded-lg bg-lc-accent px-4 py-2.5 text-sm font-semibold text-lc-on-accent transition hover:opacity-90 disabled:opacity-60"
         >
           {submitting ? 'Creating your account…' : 'Create account'}
         </button>
       </form>
 
-      <p className="text-center text-sm text-gray-600">
+      <p className="text-center text-sm text-lc-muted">
         Already have an account?{' '}
-        <Link href={signInHref} className="font-semibold text-[var(--ss-accent)] hover:underline">
+        <Link href={signInHref} className="font-semibold text-lc-accent-text hover:underline">
           Sign in
         </Link>
       </p>
@@ -227,7 +227,7 @@ export default function SignUpForm({ plan, initialError, brandName, termsHref, p
 function LegalLink({ href, children }: { href: string | null; children: string }) {
   if (!href) return <>{children}</>;
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="font-medium text-[var(--ss-accent)] underline">
+    <a href={href} target="_blank" rel="noopener noreferrer" className="font-medium text-lc-accent-text underline">
       {children}
     </a>
   );

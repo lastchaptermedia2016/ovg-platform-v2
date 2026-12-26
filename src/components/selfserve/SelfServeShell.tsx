@@ -1,11 +1,15 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import type { CSSProperties, ReactNode } from 'react';
+import { themeVariables } from '@/lib/branding/theme';
+import { themeFontClasses } from '@/lib/branding/theme-fonts';
 import type { SelfServeBrand } from '@/lib/selfserve/direct-brand';
 
 /**
- * The frame of the self-serve pages: the direct reseller's logo and name above
- * a white card. The brand colour is exposed as --ss-accent for buttons and links.
+ * The frame of the self-serve pages in the Night studio theme: the direct
+ * reseller's logo and name above a frosted glass card on the homepage's
+ * picture. The brand colour comes from the brand, through the theme
+ * variables (bg-lc-accent, text-lc-accent-text and the rest).
  */
 export default function SelfServeShell({
   brand,
@@ -18,21 +22,24 @@ export default function SelfServeShell({
   intro?: string;
   children: ReactNode;
 }) {
-  const accentStyle: CSSProperties & Record<'--ss-accent', string> = { '--ss-accent': brand.accentColor };
+  const themeStyle = {
+    ...themeVariables(brand.accentColor, brand.panelBorder),
+    ...(brand.backdropImage ? { '--lc-backdrop-image': `url('${brand.backdropImage}')` } : {}),
+  } as CSSProperties;
 
   return (
     <main
-      className="flex min-h-screen w-full items-center justify-center bg-gradient-to-br from-gray-50 to-gray-100 px-4 py-10"
-      style={accentStyle}
+      className={`lc-theme lc-backdrop ${themeFontClasses} flex min-h-screen w-full items-center justify-center bg-fixed px-4 py-10`}
+      style={themeStyle}
     >
       <div className="w-full max-w-md">
         <Link href="/" className="mb-6 flex items-center justify-center gap-3" aria-label={`${brand.name} home`}>
           <SelfServeLogo brand={brand} size={44} />
-          <span className="text-lg font-bold tracking-tight text-gray-900">{brand.name}</span>
+          <span className="font-lc-display text-lg font-bold tracking-tight text-lc-text">{brand.name}</span>
         </Link>
-        <div className="rounded-2xl bg-white p-8 shadow-xl">
-          <h1 className="text-2xl font-bold text-gray-900">{title}</h1>
-          {intro && <p className="mt-2 text-sm text-gray-600">{intro}</p>}
+        <div className="lc-panel rounded-2xl p-8">
+          <h1 className="font-lc-display text-2xl font-bold text-lc-text">{title}</h1>
+          {intro && <p className="mt-2 text-sm text-lc-muted">{intro}</p>}
           <div className="mt-6">{children}</div>
         </div>
       </div>

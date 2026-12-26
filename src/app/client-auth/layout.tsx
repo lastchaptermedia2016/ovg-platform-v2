@@ -1,16 +1,27 @@
-import React from 'react';
+import type { CSSProperties, ReactNode } from 'react';
+import { PLATFORM_BRAND } from '@/config/platform-brand';
+import { THEME_PORTAL_ID, themeVariables } from '@/lib/branding/theme';
+import { themeFontClasses } from '@/lib/branding/theme-fonts';
 
-export default function ClientAuthLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+/**
+ * The client login in the Night studio theme. A client reaches this page
+ * before their reseller is known, so it carries the platform brand: its accent
+ * and its picture behind the glass. The console itself shows the reseller's.
+ */
+export default function ClientAuthLayout({ children }: { children: ReactNode }) {
+  const themeStyle = {
+    ...themeVariables(PLATFORM_BRAND.colors.accent, PLATFORM_BRAND.colors.border),
+    '--lc-backdrop-image': `url('${PLATFORM_BRAND.backdropImage}')`,
+  } as CSSProperties;
+
   return (
-    <div className="min-h-screen w-full bg-cover bg-center bg-no-repeat relative" style={{ backgroundImage: "url('/clientsbg.jpg')" }}>
-      <div className="absolute inset-0 bg-black/40" />
-      <div className="relative z-10 font-agrandir">
-        {children}
-      </div>
+    <div
+      className={`lc-theme lc-backdrop ${themeFontClasses} min-h-screen w-full bg-fixed relative`}
+      style={themeStyle}
+    >
+      <div className="relative z-10">{children}</div>
+      {/* Modals portal here so they keep the theme (see THEME_PORTAL_ID) */}
+      <div id={THEME_PORTAL_ID} />
     </div>
   );
 }
