@@ -142,6 +142,20 @@ export function brandName(brand: PlatformBrand = PLATFORM_BRAND): string {
   return `${brand.wordmark.lead} ${brand.wordmark.accent}`;
 }
 
+/**
+ * The wordmark's two parts when a credited name is the platform's own (the
+ * direct reseller's clients see "Powered by Lastchapter AI"), so the credit
+ * can colour the accent word as the homepage does. Null for any other name,
+ * so a reseller's own name is shown exactly as they set it.
+ */
+export function platformWordmarkParts(
+  name: string,
+  brand: PlatformBrand = PLATFORM_BRAND,
+): PlatformBrand['wordmark'] | null {
+  const normalise = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
+  return normalise(name) === normalise(brandName(brand)) ? brand.wordmark : null;
+}
+
 /** The built-in assistant's name, e.g. "Hannah". */
 export function assistantName(brand: PlatformBrand = PLATFORM_BRAND): string {
   return brand.assistant.name;

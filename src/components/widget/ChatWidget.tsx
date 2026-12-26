@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   MessageCircle, X, Send, Mic, MicOff, RefreshCw, Volume2, VolumeX, ShieldCheck,
 } from "lucide-react";
+import { ProviderCredit } from "@/components/branding/ProviderCredit";
 import { Button } from "@/components/ui/button";
 import { useAnonVoice } from "@/hooks/useAnonVoice";
 import { generateBrandingCSS } from "@/lib/branding/css-generator";
@@ -1731,7 +1732,7 @@ const ChatWidget = ({
 
           {poweredBy && !preview && (
             <div className="px-4 py-1 text-center text-[10px] text-gray-400 bg-black/30">
-              Powered by {poweredBy}
+              Powered by <ProviderCredit name={poweredBy} />
             </div>
           )}
         </div>

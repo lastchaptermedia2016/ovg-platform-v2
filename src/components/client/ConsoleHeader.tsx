@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import SystemMicButton from '@/components/ui/zeeder/SystemMicButton';
 import { SignOutButton } from '@/components/auth/SignOutButton';
 import type { ClientConsoleBrand } from '@/lib/client/console-brand';
+import { ProviderCredit } from '@/components/branding/ProviderCredit';
 
 const NAV = [
   { href: '/client/dashboard', label: 'Dashboard', exact: true },
@@ -93,7 +94,7 @@ export default function ConsoleHeader({
                 )}
               </div>
               {provider && (
-                <span className="block truncate text-[11px] text-zinc-400">Powered by {provider.name}</span>
+                <span className="block truncate text-[11px] text-zinc-400">Powered by <ProviderCredit name={provider.name} /></span>
               )}
             </div>
           </div>
