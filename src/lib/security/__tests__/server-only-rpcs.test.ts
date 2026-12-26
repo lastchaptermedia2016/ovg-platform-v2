@@ -16,6 +16,7 @@ const SERVER_ONLY = [
   'reserve_booking_slot',
   'cleanup_expired_visitor_memories',
   'check_rate_limit',
+  'record_widget_sighting',
 ];
 
 function sourceFiles(dir: string): string[] {

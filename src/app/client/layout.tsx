@@ -1,18 +1,16 @@
 'use client';
 
 import type { CSSProperties, ReactNode } from 'react';
-import Link from 'next/link';
 import { useRef, useState, useEffect } from 'react';
 import { OverlayController } from '@/components/client/OverlayController';
 import { ZeederProvider, type ZeederClientProfile } from '@/contexts/ZeederContext';
 import { StudioDraftProvider } from '@/contexts/StudioDraftContext';
-import SystemMicButton from '@/components/ui/zeeder/SystemMicButton';
+import ConsoleHeader from '@/components/client/ConsoleHeader';
 import { VoiceProvider } from '@/providers/voice-provider';
 import type { AuthContext } from '@/lib/actions/auth-middleware';
 import { createClient as createSupabaseClient } from '@/lib/supabase/client';
 import { resolveClientTenant } from '@/lib/client/resolveClientTenant';
 import { loadClientConsoleBrand, type ClientConsoleBrand } from '@/lib/client/console-brand';
-import { SignOutButton } from '@/components/auth/SignOutButton';
 import { PLATFORM_BRAND } from '@/config/platform-brand';
 import { THEME_PORTAL_ID, themeVariables } from '@/lib/branding/theme';
 import { themeFontClasses } from '@/lib/branding/theme-fonts';
@@ -116,20 +114,30 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('message', handler);
   }, []);
 
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  // Lock body scroll while the mobile slide-out sheet is open.
+  // The plan's name for the header badge, from the same server rule as the
+  // plan card; none for a client whose reseller manages the plan.
+  const [planName, setPlanName] = useState<string | null>(null);
+  const planTenantId = authContext?.tenantId ?? '';
   useEffect(() => {
-    if (typeof document === 'undefined') return;
-    document.body.style.overflow = mobileMenuOpen ? 'hidden' : '';
-    return () => {
-      document.body.style.overflow = '';
+    if (!planTenantId) return;
+    let cancelled = false;
+    const loadPlan = async () => {
+      const token = (await createSupabaseClient().auth.getSession()).data.session?.access_token;
+      const headers: Record<string, string> = {};
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const res = await fetch(`/api/client/entitlements?tenantId=${encodeURIComponent(planTenantId)}`, { headers });
+      if (!res.ok) return;
+      const body = (await res.json()) as { planName?: unknown };
+      if (!cancelled) setPlanName(typeof body.planName === 'string' && body.planName.trim() ? body.planName.trim() : null);
     };
-  }, [mobileMenuOpen]);
+    loadPlan().catch((err) => console.error('[ClientLayout] plan could not be read:', err));
+    return () => {
+      cancelled = true;
+    };
+  }, [planTenantId]);
 
   const supabase = createSupabaseClient();
   const provider = consoleBrand?.provider ?? null;
-  const businessName = consoleBrand?.businessName ?? null;
 
   // Night studio theme in the provider's accent. Until the brand is read, and
   // for a provider with no colour, the theme stays neutral: a client never
@@ -144,160 +152,13 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
       {/* Fixed backdrop behind the glass: dark gradient and a glow in the accent */}
       <div className="lc-backdrop fixed top-0 left-0 w-[100vw] h-[100vh] z-[-10]" aria-hidden="true" />
 
-      {/* Responsive Header Bar — collapses to a slide-out sheet below md */}
-      <header className="w-full flex items-center justify-between gap-3 px-4 py-3 border-b border-lc-line bg-[rgba(10,11,15,0.45)] backdrop-blur-xl">
-        {/* Left cluster: brand identity */}
-        <div className="flex items-center gap-3 min-w-0">
-          {/* Provider credit (the client's reseller) — hidden on mobile */}
-          {provider && (
-            <div className="hidden md:flex items-center gap-1.5 shrink-0">
-              {provider.logoUrl && (
-                // eslint-disable-next-line @next/next/no-img-element -- The reseller's logo URL comes from the database; next/image remotePatterns cannot list every reseller's host.
-                <img src={provider.logoUrl} alt="" width={16} height={16} className="h-4 w-4 rounded-sm object-contain" />
-              )}
-              <span className="text-zinc-400 text-[9px] tracking-[0.18em] uppercase font-light">
-                POWERED BY {provider.name}
-              </span>
-            </div>
-          )}
-
-          {/* The client's own business name */}
-          {businessName && (
-            <div className="flex items-center gap-1 min-w-0">
-              <span className="truncate text-zinc-300 text-[8.5px] md:text-[9.5px] tracking-[0.18em] uppercase font-light">
-                {businessName}
-              </span>
-            </div>
-          )}
-        </div>
-
-        {/* Right cluster: nav links (desktop) + persistent mic + status / menu toggle */}
-        <div className="flex items-center gap-2 md:gap-6">
-          {/* Settings triggers — routed to dedicated Studio pages (desktop only) */}
-          <div className="hidden md:flex items-center gap-2 whitespace-nowrap">
-            <Link
-              href="/client/dashboard/studio/branding"
-              className="text-[8.5px] md:text-[9.5px] tracking-[0.18em] uppercase font-light text-zinc-400 hover:text-lc-accent-text transition-colors"
-              aria-label="Open Branding Studio"
-            >
-              Branding
-            </Link>
-            <Link
-              href="/client/dashboard/studio/persona"
-              className="text-[8.5px] md:text-[9.5px] tracking-[0.18em] uppercase font-light text-zinc-400 hover:text-lc-accent-text transition-colors"
-              aria-label="Open AI Persona Settings"
-            >
-              Persona
-            </Link>
-            <Link
-              href="/client/dashboard/appointments"
-              className="text-[8.5px] md:text-[9.5px] tracking-[0.18em] uppercase font-light text-zinc-400 hover:text-lc-accent-text transition-colors"
-              aria-label="View Appointment Requests"
-            >
-              Appointments
-            </Link>
-            <SignOutButton redirectTo={signInPath} variant="link" />
-          </div>
-
-          {/* System Mic Button — push-to-talk trigger (always visible) */}
-          <div className="flex items-center">
-            <SystemMicButton
-              onTranscriptChange={setTranscript}
-              onRecordingStateChange={setIsRecording}
-            />
-          </div>
-
-          {/* Navigation status (desktop only) */}
-          <div className="hidden md:flex items-center gap-1.5 whitespace-nowrap">
-            <span className="inline-block w-1.5 h-1.5 rounded-full bg-lc-accent-text animate-pulse" />
-            <span className="text-zinc-400 text-[8.5px] md:text-[9.5px] tracking-[0.18em] uppercase font-light">
-              Dashboard
-            </span>
-          </div>
-
-          {/* Mobile menu toggle — opens the slide-out sheet */}
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(true)}
-            aria-label="Open menu"
-            aria-expanded={mobileMenuOpen}
-            className="md:hidden flex items-center justify-center w-11 h-11 rounded-lg border border-white/10 bg-slate-950/40 text-white hover:border-white/20 transition-colors"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <line x1="3" y1="6" x2="21" y2="6" />
-              <line x1="3" y1="12" x2="21" y2="12" />
-              <line x1="3" y1="18" x2="21" y2="18" />
-            </svg>
-          </button>
-        </div>
-      </header>
-
-      {/* Mobile slide-out sheet (< md) */}
-      {mobileMenuOpen && (
-        <div
-          className="md:hidden fixed inset-0 z-50"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Navigation menu"
-        >
-          <button
-            type="button"
-            aria-label="Close menu"
-            onClick={() => setMobileMenuOpen(false)}
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-          />
-          <div className="absolute top-0 right-0 h-full w-64 max-w-[80vw] bg-slate-950/95 backdrop-blur-xl border-l border-white/10 shadow-2xl flex flex-col">
-            <div className="flex items-center justify-between px-4 py-4 border-b border-white/10">
-              <span className="text-[9px] tracking-[0.18em] uppercase text-zinc-400 font-lc-display">
-                Menu
-              </span>
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(false)}
-                aria-label="Close menu"
-                className="flex items-center justify-center w-11 h-11 -mr-2 rounded-lg text-zinc-300 hover:bg-white/5 transition-colors"
-              >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-              </button>
-            </div>
-
-            <nav className="flex flex-col p-3 gap-1">
-              <Link
-                href="/client/dashboard/studio/branding"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center min-h-[44px] px-4 rounded-xl text-xs tracking-[0.18em] uppercase font-light text-zinc-300 hover:text-lc-accent-text hover:bg-white/5 transition-colors font-lc-display"
-              >
-                Branding
-              </Link>
-              <Link
-                href="/client/dashboard/studio/persona"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center min-h-[44px] px-4 rounded-xl text-xs tracking-[0.18em] uppercase font-light text-zinc-300 hover:text-lc-accent-text hover:bg-white/5 transition-colors font-lc-display"
-              >
-                Persona
-              </Link>
-              <Link
-                href="/client/dashboard/appointments"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center min-h-[44px] px-4 rounded-xl text-xs tracking-[0.18em] uppercase font-light text-zinc-300 hover:text-lc-accent-text hover:bg-white/5 transition-colors font-lc-display"
-              >
-                Appointments
-              </Link>
-              <SignOutButton redirectTo={signInPath} variant="menu" />
-            </nav>
-
-            <div className="mt-auto px-4 py-4 border-t border-white/10 flex items-center gap-1.5">
-              <span className="inline-block w-1.5 h-1.5 rounded-full bg-lc-accent-text animate-pulse" />
-              <span className="text-zinc-400 text-[9px] tracking-[0.18em] uppercase font-light">
-                Dashboard
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConsoleHeader
+        brand={consoleBrand}
+        planName={planName}
+        signInPath={signInPath}
+        onTranscriptChange={setTranscript}
+        onRecordingStateChange={setIsRecording}
+      />
 
       {/* STT Layer - Dedicated full-width container beneath header */}
       <div className="w-full px-4 mt-2 h-5 flex items-center justify-center">
@@ -319,16 +180,6 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
       {/* Overlay Controller */}
       <OverlayController ref={overlayRef} commandIntent={commandIntent ?? undefined} onCommandClose={() => setCommandIntent(null)} clientProfile={clientProfile} />
 
-      {/* Footer credit — the client's reseller; sits in flex flow below content */}
-      {provider && (
-        <div className="flex justify-center pb-4">
-          <div className="backdrop-blur-md bg-black/20 border border-white/5 whitespace-nowrap px-3 py-1 rounded-full">
-            <span className="text-zinc-300 text-[8.5px] md:text-[9.5px] tracking-[0.18em] uppercase font-light">
-              POWERED BY {provider.name}
-            </span>
-          </div>
-        </div>
-      )}
     </div>
   );
 

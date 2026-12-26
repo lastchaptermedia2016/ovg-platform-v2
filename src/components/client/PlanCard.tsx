@@ -486,8 +486,8 @@ function BillingCountry(props: {
 
 function Shell({ children }: { children: ReactNode }) {
   return (
-    <section className="lc-panel w-full rounded-2xl p-5 md:p-6">
-      <h2 className="font-lc-display text-sm font-semibold uppercase tracking-widest text-zinc-200">Your plan</h2>
+    <section id="plan" className="lc-panel w-full scroll-mt-6 rounded-2xl p-5 md:p-6">
+      <h2 className="font-lc-display text-base font-semibold text-zinc-100">Your plan</h2>
       {children}
     </section>
   );

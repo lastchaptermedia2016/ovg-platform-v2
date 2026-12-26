@@ -26,4 +26,6 @@ export interface ChatMessage {
 export interface LiveChatInboxProps {
   tenantId: string;
   accessToken?: string | null;
+  /** Shown under the empty inbox, such as a button that opens a test chat. */
+  emptyAction?: import('react').ReactNode;
 }

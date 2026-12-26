@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { TENANT_PROVIDER_EMBED, providerBorderFromRow, providerBrandFromRow } from '../provider-brand';
-import { loadClientConsoleBrand } from '@/lib/client/console-brand';
+import { CONSOLE_BRAND_SELECT, loadClientConsoleBrand } from '@/lib/client/console-brand';
 
 describe('providerBrandFromRow', () => {
   it('builds the reseller brand from the embedded row', () => {
@@ -40,15 +40,17 @@ function client(result: { data: unknown; error: unknown }) {
 describe('loadClientConsoleBrand', () => {
   it('returns the business name and its reseller as provider', async () => {
     const { supabase, from, select, eq } = client({
-      data: { name: 'Levers and Locks', provider: { name: 'Acme Digital', logo_url: null, branding_colors: null, branding: null } },
+      data: { name: 'Levers and Locks', logo: 'https://cdn.example.com/ll.png', provider: { name: 'Acme Digital', logo_url: null, branding_colors: null, branding: null } },
       error: null,
     });
     const brand = await loadClientConsoleBrand(supabase, 't-1');
     expect(from).toHaveBeenCalledWith('tenants');
-    expect(select).toHaveBeenCalledWith(`name, ${TENANT_PROVIDER_EMBED}`);
+    expect(select).toHaveBeenCalledWith(CONSOLE_BRAND_SELECT);
+    expect(CONSOLE_BRAND_SELECT).toBe(`name, logo:widget_config->branding->>logoUrl, ${TENANT_PROVIDER_EMBED}`);
     expect(eq).toHaveBeenCalledWith('id', 't-1');
     expect(brand).toEqual({
       businessName: 'Levers and Locks',
+      businessLogoUrl: 'https://cdn.example.com/ll.png',
       provider: { name: 'Acme Digital', primaryColor: null, logoUrl: null },
       panelBorder: null,
     });
@@ -56,7 +58,12 @@ describe('loadClientConsoleBrand', () => {
 
   it('shows no brand when the lookup fails', async () => {
     const { supabase } = client({ data: null, error: { message: 'boom' } });
-    expect(await loadClientConsoleBrand(supabase, 't-1')).toEqual({ businessName: null, provider: null, panelBorder: null });
+    expect(await loadClientConsoleBrand(supabase, 't-1')).toEqual({
+      businessName: null,
+      businessLogoUrl: null,
+      provider: null,
+      panelBorder: null,
+    });
   });
 });
 

@@ -2,6 +2,10 @@
 import { TenantProvider } from "@/providers/tenant-provider";
 import { getPublicWidgetConfig } from "@/core/tenant/db";
 import { notFound } from "next/navigation";
+import { headers } from "next/headers";
+import { after } from "next/server";
+import { embeddingSiteHost } from "@/lib/widget/site-host";
+import { recordWidgetSighting } from "@/lib/widget/sightings";
 import WidgetPresence from "./WidgetPresence";
 import WidgetPreviewOnly from "./WidgetPreviewOnly";
 import { isWidgetLive, viewerCanPreview } from "@/lib/selfserve/widget-live";
@@ -47,8 +51,20 @@ export default async function WidgetPage({
   // own signed-in team (the console preview) and nowhere else, until a plan is
   // active. Reseller-managed clients are always live.
   // ─────────────────────────────────────────────────────────────────────────
-  if (!(await isWidgetLive(tenantId)) && !(await viewerCanPreview(tenantId))) {
+  const live = await isWidgetLive(tenantId);
+  if (!live && !(await viewerCanPreview(tenantId))) {
     return <WidgetPreviewOnly />;
+  }
+
+  // ─── WHERE THE WIDGET RUNS ─────────────────────────────────────────────────
+  // A live widget loaded from a page on another site records that site's host,
+  // so the client's dashboard can show the code is installed. The console's
+  // own preview is skipped. Written after the response, so visitors never wait.
+  // ─────────────────────────────────────────────────────────────────────────
+  if (live) {
+    const requestHeaders = await headers();
+    const siteHost = embeddingSiteHost(requestHeaders.get("referer"), requestHeaders.get("host"));
+    if (siteHost) after(() => recordWidgetSighting(tenantId, siteHost));
   }
 
   const rawWidgetConfig = publicCfg.widget_config;

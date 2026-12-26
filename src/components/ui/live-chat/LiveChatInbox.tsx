@@ -5,8 +5,6 @@ import { createClient } from '@/lib/supabase/client';
 import {
   MessageSquare,
   Send,
-  Minus,
-  ChevronUp,
   RefreshCw,
   Volume2,
   VolumeX,
@@ -16,8 +14,6 @@ import {
 import { formatMessageContent } from '@/utils/format-chat-message';
 import type { ChatMessage, ConversationSummary, LiveChatInboxProps } from './types';
 import { computeReconnectDelay } from '@/lib/chat/reconnect';
-
-const STORAGE_KEY = 'ovg_livechat_expanded';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -66,13 +62,9 @@ function getTimeLabel(dateStr: string | null): string {
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-export function LiveChatInbox({ tenantId, accessToken }: LiveChatInboxProps) {
+export function LiveChatInbox({ tenantId, accessToken, emptyAction }: LiveChatInboxProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
-  const [expanded, setExpanded] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return true;
-    return localStorage.getItem(STORAGE_KEY) !== 'false';
-  });
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -600,25 +592,17 @@ export function LiveChatInbox({ tenantId, accessToken }: LiveChatInboxProps) {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setExpanded((prev) => !prev);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
   if (!tenantId) return null;
 
   const selected = conversations.find((c) => c.id === selectedConversationId);
 
   return (
-    <div className="fixed bottom-6 right-6 z-40 w-[860px] max-w-[calc(100vw-3rem)] font-lc-display transition-all duration-300 ease-out">
-      <div className="lc-panel overflow-hidden rounded-2xl shadow-2xl transition-all duration-300">
-        <div className={`flex items-center justify-between px-4 py-3 bg-black/30 ${expanded ? 'border-b border-white/10' : ''}`}>
+    <section className="w-full font-lc-body">
+      <div className="lc-panel overflow-hidden rounded-2xl">
+        <div className="flex items-center justify-between px-4 py-3 bg-black/30 border-b border-white/10">
           <div className="flex items-center gap-2">
             <MessageSquare className="h-4 w-4 text-lc-accent-text" />
-            <span className="text-xs font-semibold tracking-wide text-white">Live Chat Inbox</span>
+            <h2 className="font-lc-display text-sm font-semibold text-white">Live chat inbox</h2>
             {conversations.length > 0 && (
               <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-zinc-300">
                 {conversations.length}
@@ -634,34 +618,26 @@ export function LiveChatInbox({ tenantId, accessToken }: LiveChatInboxProps) {
             >
               <RefreshCw className="h-3.5 w-3.5" />
             </button>
-            <button
-              type="button"
-              onClick={() => setExpanded((prev) => {
-                const next = !prev;
-                localStorage.setItem(STORAGE_KEY, next ? 'true' : 'false');
-                return next;
-              })}
-              aria-label={expanded ? 'Minimize chat' : 'Expand chat'}
-              aria-expanded={expanded}
-              className="rounded-md p-1 text-zinc-400 transition-colors hover:bg-white/5 hover:text-lc-accent-text focus:outline-none focus:ring-1 focus:ring-white/20"
-            >
-              {expanded ? <Minus className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
-            </button>
           </div>
         </div>
 
-        {expanded && (
-          <div className="flex">
-            <div className="w-full sm:w-80 border-r border-white/10 flex-shrink-0 min-w-0">
+        {!conversationsLoading && conversations.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-3 px-6 py-14 text-center">
+            <p className="font-lc-display text-sm font-semibold text-zinc-100">No chats yet</p>
+            <p className="max-w-sm text-xs leading-relaxed text-zinc-400">
+              Chats with your visitors show here as they happen. Send a test chat to see how it looks.
+            </p>
+            {emptyAction}
+          </div>
+        ) : (
+          <div className="flex flex-col sm:flex-row">
+            <div className="w-full sm:w-72 border-b sm:border-b-0 sm:border-r border-white/10 flex-shrink-0 min-w-0">
               <div className="px-3 py-2 border-b border-white/5">
                 <div className="text-[10px] font-semibold tracking-widest text-zinc-500 uppercase">Conversations</div>
               </div>
-              <div className="h-[420px] overflow-y-auto scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent">
+              <div className="max-h-64 sm:max-h-none sm:h-[420px] overflow-y-auto scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent">
                 {conversationsLoading && conversations.length === 0 && (
                   <p className="p-3 text-center text-xs text-zinc-500">Loading…</p>
-                )}
-                {!conversationsLoading && conversations.length === 0 && (
-                  <p className="p-3 text-center text-xs text-zinc-500">No conversations yet</p>
                 )}
                 {conversations.map((conv) => {
                   const isSelected = conv.id === selectedConversationId;
@@ -815,6 +791,6 @@ export function LiveChatInbox({ tenantId, accessToken }: LiveChatInboxProps) {
           </div>
         )}
       </div>
-    </div>
+    </section>
   );
 }
