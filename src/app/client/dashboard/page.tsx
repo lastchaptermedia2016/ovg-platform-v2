@@ -9,21 +9,14 @@ import { LiveChatInbox } from '@/components/ui/live-chat/LiveChatInbox';
 import InstallWidgetCard from '@/components/client/InstallWidgetCard';
 import PlanCard from '@/components/client/PlanCard';
 import { useEffect, useState } from 'react';
-
-function readInitialSession() {
-  if (typeof document === 'undefined') return null;
-  const el = document.getElementById('__INITIAL_SESSION__');
-  if (!el?.textContent) return null;
-  try {
-    return JSON.parse(el.textContent);
-  } catch {
-    return null;
-  }
-}
+import { useInitialSession } from '@/lib/client/initial-session';
 
 export default function ClientDashboardPage() {
-  const initial = readInitialSession();
-  const [tenantId, setTenantId] = useState<string>(initial?.tenantId || '');
+  const initial = useInitialSession();
+  // The tenant from the server's snapshot, or the one looked up below when
+  // the snapshot has none.
+  const [resolvedTenantId, setTenantId] = useState<string>('');
+  const tenantId = initial?.tenantId || resolvedTenantId;
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -40,9 +33,9 @@ export default function ClientDashboardPage() {
         return;
       }
       if (!tenantId) {
-        const { data: resolvedTenantId } = await resolveClientTenant();
-        if (resolvedTenantId) {
-          setTenantId(resolvedTenantId);
+        const { data: found } = await resolveClientTenant();
+        if (found) {
+          setTenantId(found);
         }
       }
     };

@@ -15,30 +15,15 @@ import { createClient } from '@/lib/supabase/client';
 import { resolveClientTenant } from '@/lib/client/resolveClientTenant';
 import { AppointmentsDashboard } from '@/components/appointments/AppointmentsDashboard';
 import { BackButton } from '@/components/ui/BackButton';
-
-interface InitialSession {
-  tenantId: string | null;
-  access_token?: string | null;
-  user?: { id: string; email?: string };
-}
-
-function readInitialSession(): InitialSession | null {
-  if (typeof document === 'undefined') return null;
-  const el = document.getElementById('__INITIAL_SESSION__');
-  if (!el?.textContent) return null;
-  try {
-    return JSON.parse(el.textContent) as InitialSession;
-  } catch {
-    return null;
-  }
-}
+import { useInitialSession } from '@/lib/client/initial-session';
 
 export default function AppointmentsPage() {
-  const initial = readInitialSession();
-  const [tenantId, setTenantId] = useState<string>(initial?.tenantId ?? '');
-  const [accessToken, setAccessToken] = useState<string | null>(
-    initial?.access_token ?? null,
-  );
+  const initial = useInitialSession();
+  // The snapshot's values win; the lookups below fill in what it lacks.
+  const [resolvedTenantId, setTenantId] = useState<string>('');
+  const [sessionToken, setAccessToken] = useState<string | null>(null);
+  const tenantId = initial?.tenantId || resolvedTenantId;
+  const accessToken = initial?.access_token || sessionToken;
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {

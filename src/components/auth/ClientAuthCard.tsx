@@ -9,7 +9,6 @@ import { authErrorMessage } from "@/lib/selfserve/signup-errors";
 import CaptchaField from "./CaptchaField";
 import { useCaptcha } from "./useCaptcha";
 import Link from "next/link";
-import { brandName } from "@/config/platform-brand";
 
 type AuthMode = 'signin' | 'signup';
 
@@ -134,60 +133,13 @@ export default function ClientAuthCard() {
   );
 
   return (
-    <div className="w-full max-w-md mx-auto bg-slate-950/15 backdrop-blur-xl border border-white/10 shadow-[0_0_50px_rgba(0,229,255,0.1)] rounded-2xl p-6 shadow-2xl relative overflow-hidden font-agrandir">
-      {/* Top Terminal Status Indicator
-          Clipping fix: this was a marquee (`animate-marquee` +
-          `translateX(-50%)`) inside `overflow-hidden`. The duplicated string was
-          ~80 chars at `whitespace-nowrap`, far wider than the `max-w-md` card, so
-          the animation permanently sheared the leading "Sy" off the left edge —
-          the text was never fully readable at any point in the loop.
-
-          Three compounding causes, all fixed here:
-            1. The duplicate copy existed only to feed the -50% scroll loop.
-               Removing the animation makes it redundant, so the string is now
-               emitted ONCE.
-            2. `whitespace-nowrap` forced a single line even when the card is
-               narrower than the text. The string is ~302px at 10px mono, but
-               the card's inner width is only ~272px on a 320px viewport — so a
-               nowrap line would clip STATICALLY instead of scrolling. Wrapping
-               is allowed below `sm`, and nowrap is restored from `sm` up where
-               the card is always wide enough (>=347px inner at 375px viewport).
-            3. `text-balance` keeps the wrapped line visually centred rather
-               than left-ragged, so the wrap reads as intentional.
-
-          `animate-marquee` remains in globals.css — it is a shared theme
-          primitive and may be used elsewhere. */}
-      <div className="text-center mb-5 border-b border-cyan-950/60 pb-3 overflow-hidden">
-        {/* Legibility: this string sat at text-[10px] with no explicit weight,
-            so it rendered hairline-thin against the busy matrix background and
-            was effectively unreadable. Bumped to font-medium + a lighter cyan
-            (cyan-300) so it holds contrast without competing with the H2. */}
-        <span className="block px-4 text-balance text-[10px] sm:whitespace-nowrap md:text-[11px] font-mono font-medium text-cyan-300 tracking-[0.18em] leading-relaxed">
-          System Ready: {brandName()} client platform
-        </span>
-      </div>
-
+    <div className="lc-panel w-full max-w-md mx-auto rounded-2xl p-6 relative overflow-hidden">
       <div className="flex flex-col items-center">
-        {/* Compact Logo Capsule — REMOVED.
-            The card previously repeated the wordmark that the page header
-            already renders 40px above (see client-auth/page.tsx). Three brand
-            impressions in one viewport was redundant, and the card's pill used
-            blue-400 for `engage` while the header used cyan-400 — the same word
-            in two different hues, which read as a rendering bug rather than
-            deliberate emphasis. The wordmark now appears exactly once, in
-            the header, as the single brand anchor.
-
-            Spacing: the pill carried `mb-6`, so removing it would have pulled
-            the H2 up against the status divider's `pb-3`+`mb-5` (20px) and
-            crowded the section start. `mt-6` on the H2 reinstates the 24px
-            breathing room, so the flow from the terminal status strip down to
-            "Client Portal" is unchanged from before. */}
-
         {/* Scaled-down Headers */}
-        <h2 className="font-agrandir font-black text-lg md:text-xl text-white tracking-wide text-center mt-6 mb-1.5">
+        <h2 className="font-lc-display font-bold text-lg md:text-xl text-lc-text tracking-wide text-center mt-2 mb-1.5">
           Client Portal
         </h2>
-        <p className="font-agrandir font-light text-[11px] md:text-xs text-zinc-300/90 text-center max-w-xs mb-6 leading-relaxed">
+        <p className="text-[11px] md:text-xs text-lc-muted text-center max-w-xs mb-6 leading-relaxed">
           {authMode === 'signin'
             ? 'Sign in to manage your intelligent agent configurations'
             : 'Create an account to get started'}
@@ -199,7 +151,7 @@ export default function ClientAuthCard() {
             onClick={() => setAuthMode('signin')}
             className={`py-1.5 rounded-md text-[11px] font-medium transition-all duration-300 ${
               authMode === 'signin'
-                ? 'bg-cyan-500/15 text-cyan-400 border border-cyan-500/30 shadow-sm shadow-cyan-500/5'
+                ? 'bg-lc-accent/15 text-lc-accent-text border border-lc-accent-text/30'
                 : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
@@ -209,7 +161,7 @@ export default function ClientAuthCard() {
             onClick={() => setAuthMode('signup')}
             className={`py-1.5 rounded-md text-[11px] font-medium transition-all duration-300 ${
               authMode === 'signup'
-                ? 'bg-cyan-500/15 text-cyan-400 border border-cyan-500/30 shadow-sm shadow-cyan-500/5'
+                ? 'bg-lc-accent/15 text-lc-accent-text border border-lc-accent-text/30'
                 : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
@@ -228,7 +180,7 @@ export default function ClientAuthCard() {
           <button
             onClick={() => handleOAuthSignIn('google')}
             disabled={isSubmitting}
-            className="w-full h-12 px-5 flex items-center justify-center gap-4 bg-white/5 border border-cyan-500/40 rounded-xl text-white text-sm font-medium tracking-wide hover:border-cyan-400 hover:bg-white/10 hover:shadow-[0_0_15px_rgba(0,229,255,0.2)] transition-all duration-200 disabled:opacity-50 disabled:pointer-events-none"
+            className="w-full h-12 px-5 flex items-center justify-center gap-4 bg-white/5 border border-lc-line rounded-xl text-lc-text text-sm font-medium tracking-wide hover:border-lc-accent-text/60 hover:bg-white/10 transition-all duration-200 disabled:opacity-50 disabled:pointer-events-none"
           >
             <svg className="w-5 h-5" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
               <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.03 2.53-2.16 3.31v2.77h3.49c2.04-1.88 3.24-4.64 3.24-7.89z" fill="#4285F4"/>
@@ -242,7 +194,7 @@ export default function ClientAuthCard() {
             <button
               onClick={() => handleOAuthSignIn('apple')}
               disabled={isSubmitting}
-              className="w-full h-12 px-5 flex items-center justify-center gap-4 bg-white/5 border border-cyan-500/40 rounded-xl text-white text-sm font-medium tracking-wide hover:border-cyan-400 hover:bg-white/10 hover:shadow-[0_0_15px_rgba(0,229,255,0.2)] transition-all duration-200 disabled:opacity-50 disabled:pointer-events-none"
+              className="w-full h-12 px-5 flex items-center justify-center gap-4 bg-white/5 border border-lc-line rounded-xl text-lc-text text-sm font-medium tracking-wide hover:border-lc-accent-text/60 hover:bg-white/10 transition-all duration-200 disabled:opacity-50 disabled:pointer-events-none"
             >
               <svg className="w-5 h-5" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="currentColor">
                 <path d="M17.05 20.28c-.98.95-2.05.88-3.08.4-1.09-.5-2.08-.48-3.24 0-1.44.62-2.2.44-3.06-.4C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z"/>
@@ -255,17 +207,17 @@ export default function ClientAuthCard() {
         {/* Divider */}
         <div className="relative my-6">
           <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-slate-800/80"></div>
+            <div className="w-full border-t border-lc-line"></div>
           </div>
           <div className="relative flex justify-center text-sm">
-            <span className="px-2 bg-transparent text-slate-400 text-xs">Or continue with email</span>
+            <span className="px-2 bg-transparent text-lc-muted text-xs">Or continue with email</span>
           </div>
         </div>
 
         {/* Input Form with Compact Typography */}
         <form onSubmit={handleAuthSubmit} className="w-full space-y-4">
           <div className="space-y-1">
-            <label className="block text-[9px] font-bold text-slate-500 tracking-widest uppercase ml-0.5">
+            <label className="block text-[9px] font-bold text-lc-subtle tracking-widest uppercase ml-0.5">
               Email Address
             </label>
             <input
@@ -273,13 +225,13 @@ export default function ClientAuthCard() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              className="w-full bg-slate-900/50 border border-slate-800/80 rounded-lg px-3 py-2 text-[11px] md:text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 transition-all"
+              className="lc-field w-full rounded-lg px-3 py-2 text-[11px] md:text-xs transition-all"
               placeholder="name@company.com"
             />
           </div>
 
           <div className="space-y-1 relative">
-            <label className="block text-[9px] font-bold text-slate-500 tracking-widest uppercase ml-0.5">
+            <label className="block text-[9px] font-bold text-lc-subtle tracking-widest uppercase ml-0.5">
               Password
             </label>
             <div className="relative">
@@ -288,7 +240,7 @@ export default function ClientAuthCard() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                className="w-full bg-slate-900/50 border border-slate-800/80 rounded-lg px-3 py-2 text-[11px] md:text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 transition-all pr-12"
+                className="lc-field w-full rounded-lg px-3 py-2 text-[11px] md:text-xs transition-all pr-12"
                 placeholder="••••••••"
               />
               <button
@@ -303,7 +255,7 @@ export default function ClientAuthCard() {
 
           {authMode === 'signup' && (
             <div className="space-y-1">
-              <label className="block text-[9px] font-bold text-slate-500 tracking-widest uppercase ml-0.5">
+              <label className="block text-[9px] font-bold text-lc-subtle tracking-widest uppercase ml-0.5">
                 Confirm Password
               </label>
               <input
@@ -311,7 +263,7 @@ export default function ClientAuthCard() {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
-                className="w-full bg-slate-900/50 border border-slate-800/80 rounded-lg px-3 py-2 text-[11px] md:text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 transition-all"
+                className="lc-field w-full rounded-lg px-3 py-2 text-[11px] md:text-xs transition-all"
                 placeholder="••••••••"
               />
             </div>
@@ -328,7 +280,7 @@ export default function ClientAuthCard() {
           <button
             type="submit"
             disabled={isSubmitting || !captchaReady}
-            className="w-full h-12 px-5 bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white font-semibold text-[11px] md:text-xs rounded-xl mt-2 shadow-lg shadow-cyan-500/10 hover:shadow-cyan-500/20 transition-all duration-300 disabled:opacity-50 disabled:pointer-events-none"
+            className="w-full h-12 px-5 bg-lc-accent hover:opacity-90 text-lc-on-accent font-semibold text-[11px] md:text-xs rounded-xl mt-2 shadow-lg shadow-lc-accent/20 transition-all duration-300 disabled:opacity-50 disabled:pointer-events-none"
           >
             {isSubmitting
               ? authMode === 'signin'
