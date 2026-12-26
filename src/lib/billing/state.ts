@@ -60,6 +60,10 @@ export interface BillingState {
   status: string;
   managed: boolean;
   currency: string | null;
+  /** The billing country (ISO code) the customer chose at onboarding. */
+  countryCode: string | null;
+  /** True until the account has a plan, a saved card or any payment. */
+  countryEditable: boolean;
   checkoutAllowed: boolean;
   planKey: string | null;
   card: { brand: string | null; last4: string | null; exp: string | null; saved: boolean };
@@ -110,10 +114,13 @@ export async function getBillingState(accountId: string): Promise<BillingState> 
   const subscription = subRes.data ? SubscriptionSchema.parse(subRes.data) : null;
   const currency = account.currency;
 
-  const { data: allowed, error: allowedError } = await supabaseAdmin.rpc('billing_checkout_allowed', {
-    p_country: account.country_code,
-  });
-  if (allowedError) throw new Error(`checkout countries could not be read: ${allowedError.message}`);
+  const [allowedRes, editableRes] = await Promise.all([
+    supabaseAdmin.rpc('billing_checkout_allowed', { p_country: account.country_code }),
+    supabaseAdmin.rpc('billing_country_editable', { p_account: account.id }),
+  ]);
+  if (allowedRes.error) throw new Error(`checkout countries could not be read: ${allowedRes.error.message}`);
+  if (editableRes.error) throw new Error(`billing country rule could not be read: ${editableRes.error.message}`);
+  const allowed: unknown = allowedRes.data;
 
   let suspendedEndsAt: string | null = null;
   if (subscription?.suspended_at && !subscription.ended_at) {
@@ -132,6 +139,8 @@ export async function getBillingState(accountId: string): Promise<BillingState> 
     status: account.status,
     managed: account.kind !== 'direct' || account.status === 'managed',
     currency,
+    countryCode: account.country_code,
+    countryEditable: editableRes.data === true,
     checkoutAllowed: allowed === true,
     planKey: account.plan_key,
     card: {

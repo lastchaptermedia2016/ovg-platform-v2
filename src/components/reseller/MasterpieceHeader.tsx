@@ -3,7 +3,7 @@
 import { Mic } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useCallback, useEffect, useRef } from 'react';
-import { SignOutButton } from './SignOutButton';
+import { SignOutButton } from '@/components/auth/SignOutButton';
 import { SystemHelpTooltip } from './SystemHelpTooltip';
 import { PLATFORM_BRAND, assistantName } from '@/config/platform-brand';
 
@@ -262,7 +262,7 @@ export function MasterpieceHeader({
 
         {/* Right Side */}
         <div className="flex items-center gap-3 pointer-events-auto">
-          <SignOutButton />
+          <SignOutButton redirectTo={PLATFORM_BRAND.routes.resellerLogin} />
           <div className="h-3 w-[1px] bg-white/20" />
           <span className="text-cyan-400 text-[10px] font-bold tracking-wider uppercase">
             RESELLER

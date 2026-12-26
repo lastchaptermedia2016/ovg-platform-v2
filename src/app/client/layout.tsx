@@ -12,6 +12,8 @@ import type { AuthContext } from '@/lib/actions/auth-middleware';
 import { createClient as createSupabaseClient } from '@/lib/supabase/client';
 import { resolveClientTenant } from '@/lib/client/resolveClientTenant';
 import { loadClientConsoleBrand, type ClientConsoleBrand } from '@/lib/client/console-brand';
+import { SignOutButton } from '@/components/auth/SignOutButton';
+import { PLATFORM_BRAND } from '@/config/platform-brand';
 
 type CommandIntent = 'list_capabilities' | 'view_status' | 'get_help' | 'show_analytics' | null;
 
@@ -26,6 +28,9 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
   // client's own business. Nothing is shown until both are read, so a
   // client never sees a placeholder or another company's brand.
   const [consoleBrand, setConsoleBrand] = useState<ClientConsoleBrand | null>(null);
+  // Reseller staff opening a client's console sign back in at the reseller
+  // login; clients at the client login.
+  const [signInPath, setSignInPath] = useState<string>(PLATFORM_BRAND.routes.clientLogin);
 
   // ── Fetch authenticated client identity ────────────────────────────
   useEffect(() => {
@@ -44,6 +49,8 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
           resellerSlug: resolved.resellerSlug,
           error: resolved.error,
         });
+
+        if (resolved.access === 'staff') setSignInPath(PLATFORM_BRAND.routes.resellerLogin);
 
         if (resolved.error) {
           console.error('[ClientLayout] Failed to resolve client tenant:', resolved.error.message);
@@ -181,6 +188,7 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
             >
               Appointments
             </Link>
+            <SignOutButton redirectTo={signInPath} variant="link" />
           </div>
 
           {/* System Mic Button — push-to-talk trigger (always visible) */}
@@ -270,6 +278,7 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
               >
                 Appointments
               </Link>
+              <SignOutButton redirectTo={signInPath} variant="menu" />
             </nav>
 
             <div className="mt-auto px-4 py-4 border-t border-white/10 flex items-center gap-1.5">

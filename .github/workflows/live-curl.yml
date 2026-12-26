@@ -276,98 +276,116 @@ jobs:
       - name: FAST GATE — vitest (anon-security-boundary banked)
         run: npm test
 
-      - name: FAIL-CLOSED — require real Groq key for CHAT/BOOK/HELP
+      - name: FAIL-CLOSED — require real Groq key for the widget scenarios
         env:
           CI_GROQ_API_KEY: ${{ secrets.CI_GROQ_API_KEY }}
         run: |
           set -euo pipefail
           if [ -z "${CI_GROQ_API_KEY:-}" ]; then
-            echo "::error::CI_GROQ_API_KEY secret is missing. CHAT/BOOK/HELP would hit the local fallback — not a real gate. Aborting."
+            echo "::error::CI_GROQ_API_KEY secret is missing. the widget scenarios would fail — not a real gate. Aborting."
             exit 1
           fi
-          echo "GROQ_API_KEY present — CHAT/BOOK/HELP will exercise the real LLM path."
+          echo "GROQ_API_KEY present — the widget chat will exercise the real LLM path."
 
-      - name: Scenario — CORS preflight
+      # Two surfaces, tested where each one lives:
+      # - /api/client/process-command is the console assistant. It answers
+      #   signed-in users only (gateSignedInAiRoute) and is never called from
+      #   another site, so it sends no CORS headers.
+      # - /api/widget/chat/process is the public widget. The embed script puts
+      #   the widget in an iframe served from this app, so its calls are
+      #   same-origin and need no CORS either. Anonymous visitors, the real
+      #   model, lead capture and the per-IP limit are all tested here.
+      - name: Scenario — console assistant refuses signed-out callers
         run: |
           set -euo pipefail
-          out=$(curl -sS -i -X OPTIONS \
+          url="$APP_URL/api/client/process-command"
+          # Another site cannot call it: the preflight carries no ACAO.
+          pre=$(curl -sS -i -X OPTIONS \
             -H "Origin: https://example.com" \
             -H "Access-Control-Request-Method: POST" \
             -H "Access-Control-Request-Headers: Content-Type" \
-            "$APP_URL/api/client/process-command")
-          echo "$out"
-          echo "$out" | grep -qi "HTTP/1.1 204" || { echo "CORS: expected 204"; exit 1; }
-          echo "$out" | grep -qi "access-control-allow-origin: \*" || { echo "CORS: expected ACAO *"; exit 1; }
+            "$url")
+          echo "$pre"
+          if echo "$pre" | grep -qi "^access-control-allow-origin:"; then
+            echo "CONSOLE: preflight must not allow other origins"; exit 1
+          fi
+          # A signed-out chat turn and a signed-out branding change both get 401.
+          for body in \
+            "$(jq -n --arg t "$CI_TENANT_SLUG" '{tenantId:$t, text:"What can you do?"}')" \
+            "$(jq -n --arg t "$CI_TENANT_SLUG" '{tenantId:$t, text:"change my brand color to red", actionId:"updateBranding", payload:{brandingColor:"#ff0000"}}')"; do
+            resp=$(curl -sS -w '\n%{http_code}' -X POST "$url" \
+              -H "Content-Type: application/json" \
+              -H "X-Forwarded-For: $CI_FIXED_IP" \
+              -d "$body")
+            code=$(printf '%s' "$resp" | tail -n1)
+            json=$(printf '%s' "$resp" | sed '$d')
+            echo "$code $json"
+            [ "$code" = "401" ] || { echo "CONSOLE: expected 401 signed out, got $code"; exit 1; }
+            echo "$json" | jq -e '.success==false' >/dev/null || { echo "CONSOLE: success must be false"; exit 1; }
+          done
 
-      - name: Scenario — CHAT (conversational, real LLM)
+      - name: Scenario — WIDGET CHAT (anonymous visitor, real LLM, server thread)
         env:
           CI_GROQ_API_KEY: ${{ secrets.CI_GROQ_API_KEY }}
         run: |
           set -euo pipefail
-          export GROQ_API_KEY="$CI_GROQ_API_KEY"
+          url="$APP_URL/api/widget/chat/process"
           body=$(jq -n --arg t "$CI_TENANT_SLUG" '{tenantId:$t, text:"What is smart booking?"}')
-          resp=$(curl -sS -X POST "$APP_URL/api/client/process-command" \
+          resp=$(curl -sS -X POST "$url" \
             -H "Content-Type: application/json" \
             -H "X-Forwarded-For: $CI_FIXED_IP" \
             -d "$body")
           echo "$resp"
-          echo "$resp" | jq -e '.success==true' >/dev/null || { echo "CHAT: success!=true"; exit 1; }
-          echo "$resp" | jq -e '.summary' >/dev/null || { echo "CHAT: no summary"; exit 1; }
+          echo "$resp" | jq -e '.success==true and .mode=="chat"' >/dev/null || { echo "CHAT: not a served chat turn"; exit 1; }
+          echo "$resp" | jq -e '(.response | type=="string") and (.response | length > 0)' >/dev/null || { echo "CHAT: empty reply"; exit 1; }
+          thread=$(echo "$resp" | jq -r '.conversationId // empty')
+          [ -n "$thread" ] || { echo "CHAT: server issued no conversation id"; exit 1; }
+          # The next turn continues the same server-issued thread.
+          body=$(jq -n --arg t "$CI_TENANT_SLUG" --arg c "$thread" '{tenantId:$t, conversationId:$c, text:"Thanks, and what are your hours?"}')
+          resp=$(curl -sS -X POST "$url" \
+            -H "Content-Type: application/json" \
+            -H "X-Forwarded-For: $CI_FIXED_IP" \
+            -d "$body")
+          echo "$resp"
+          echo "$resp" | jq -e --arg c "$thread" '.success==true and .conversationId==$c' >/dev/null || { echo "CHAT: follow-up left the thread"; exit 1; }
 
-      - name: Scenario — BOOK-as-LEAD (real LLM + LEAD insert read-back)
-        env:
-          CI_GROQ_API_KEY: ${{ secrets.CI_GROQ_API_KEY }}
+      - name: Scenario — WIDGET BOOK-as-LEAD (booking capture + LEAD insert read-back)
         run: |
           set -euo pipefail
-          export GROQ_API_KEY="$CI_GROQ_API_KEY"
           body=$(jq -n --arg t "$CI_TENANT_SLUG" '{tenantId:$t, text:"Hi, I am Jill and I would like to book an appointment, my number is +27 82 123 4567"}')
-          resp=$(curl -sS -X POST "$APP_URL/api/client/process-command" \
+          resp=$(curl -sS -X POST "$APP_URL/api/widget/chat/process" \
             -H "Content-Type: application/json" \
             -H "X-Forwarded-For: $CI_FIXED_IP" \
             -d "$body")
           echo "$resp"
-          # Confirm the route produced a booking capture payload
-          echo "$resp" | jq -e '.payload.phone' >/dev/null || { echo "BOOK: no phone captured"; exit 1; }
+          echo "$resp" | jq -e '.actionType=="SYSTEM_BOOKING_CAPTURE"' >/dev/null || { echo "BOOK: no booking capture"; exit 1; }
+          echo "$resp" | jq -e '.lead != null' >/dev/null || { echo "BOOK: no lead captured from the phone number"; exit 1; }
           # Read back the real LEAD row written by supabaseAdmin
           lead=$(psql -h 127.0.0.1 "$SUPABASE_DB_URL" -t -A -c "SELECT status FROM tenant_appointments WHERE tenant_id=(SELECT id FROM tenants WHERE tenant_id='${CI_TENANT_SLUG}') ORDER BY created_at DESC LIMIT 1;")
           echo "latest tenant_appointments.status = [$lead]"
           [ "$lead" = "LEAD" ] || { echo "BOOK: expected LEAD row, got [$lead]"; exit 1; }
 
-      - name: Scenario — HELP (restricted SYSTEM_HELP)
+      - name: Scenario — WIDGET RATE-LIMIT burst (429 on 16th)
         run: |
           set -euo pipefail
-          body=$(jq -n --arg t "$CI_TENANT_SLUG" '{tenantId:$t, text:"What can you do?"}')
-          resp=$(curl -sS -X POST "$APP_URL/api/client/process-command" \
-            -H "Content-Type: application/json" \
-            -H "X-Forwarded-For: $CI_FIXED_IP" \
-            -d "$body")
-          echo "$resp"
-          echo "$resp" | jq -e '.actionType=="SYSTEM_HELP"' >/dev/null || { echo "HELP: actionType!=SYSTEM_HELP"; exit 1; }
-
-      - name: Scenario — BRAND (anon mutation blocked)
-        run: |
-          set -euo pipefail
-          # Anon attempting a branding mutation must NOT be applied (allowed-only actions).
-          body=$(jq -n --arg t "$CI_TENANT_SLUG" '{tenantId:$t, text:"change my brand color to red", actionId:"updateBranding", payload:{brandingColor:"#ff0000"}}')
-          resp=$(curl -sS -X POST "$APP_URL/api/client/process-command" \
-            -H "Content-Type: application/json" \
-            -H "X-Forwarded-For: $CI_FIXED_IP" \
-            -d "$body")
-          echo "$resp"
-          # Anon must not surface a branding mutation action
-          echo "$resp" | jq -e '.actionType!="SYSTEM_UPDATE_BRANDING"' >/dev/null || { echo "BRAND: anon branding mutation was allowed"; exit 1; }
-
-      - name: Scenario — RATE-LIMIT burst (429 on 16th)
-        run: |
-          set -euo pipefail
+          # One conversation from one IP: the per-IP limit (15 a minute) stops
+          # the 16th request. The booking line is answered without the model,
+          # so the burst costs no LLM calls.
           burst_ip="198.51.100.23"
-          url="$APP_URL/api/client/process-command"
-          ok=0; limited=0
-          for i in $(seq 1 16); do
+          url="$APP_URL/api/widget/chat/process"
+          text="I would like to book an appointment"
+          first=$(curl -sS -X POST "$url" \
+            -H "Content-Type: application/json" \
+            -H "X-Forwarded-For: $burst_ip" \
+            -d "$(jq -n --arg t "$CI_TENANT_SLUG" --arg x "$text" '{tenantId:$t, text:$x}')")
+          thread=$(echo "$first" | jq -r '.conversationId // empty')
+          [ -n "$thread" ] || { echo "BURST: first turn got no conversation id: $first"; exit 1; }
+          ok=1; limited=0
+          for i in $(seq 2 16); do
             code=$(curl -sS -o /dev/null -w "%{http_code}" -X POST "$url" \
               -H "Content-Type: application/json" \
               -H "X-Forwarded-For: $burst_ip" \
-              -d "{\"tenantId\":\"$CI_TENANT_SLUG\",\"text\":\"hello $i\"}")
+              -d "$(jq -n --arg t "$CI_TENANT_SLUG" --arg c "$thread" --arg x "$text" '{tenantId:$t, conversationId:$c, text:$x}')")
             if [ "$code" = "200" ]; then ok=$((ok+1));
             elif [ "$code" = "429" ]; then limited=$((limited+1));
             else echo "BURST: unexpected code $code on req $i"; exit 1; fi
