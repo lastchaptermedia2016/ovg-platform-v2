@@ -3,10 +3,12 @@ import { describe, it, expect, vi } from 'vitest';
 // The dispatch module imports server-only Supabase factories at module scope.
 // Replace them wholesale so the test env needs no Supabase env vars; the
 // function under test receives an injected client anyway.
+const adminRpc = vi.fn();
+const adminFrom = vi.fn();
 vi.mock('@/lib/supabase/admin', () => ({
-  // Only touched by the fire-and-forget reseller propagation, which swallows
-  // its own errors — a stub without `from` is enough.
-  supabaseAdmin: {},
+  // A client save must never reach the service role (it used to copy the
+  // client's branding onto the reseller row through it).
+  supabaseAdmin: { rpc: adminRpc, from: adminFrom },
 }));
 vi.mock('@/lib/auth/server', () => ({
   createAuthClient: vi.fn(),
@@ -27,9 +29,9 @@ type AuthSupabaseClient = Awaited<ReturnType<typeof createAuthClient>>;
  */
 function makeFakeSupabase(existingConfig: Record<string, unknown>) {
   const updatePayloads: Array<Record<string, unknown>> = [];
+  const tables: string[] = [];
   const maybeSingleResults = [
-    { data: { id: 'tenant-1', widget_config: existingConfig }, error: null },
-    { data: { reseller_id: null }, error: null },
+    { data: { id: 'tenant-1', widget_config: existingConfig, reseller_id: 'reseller-1' }, error: null },
   ];
 
   const builder = {
@@ -44,8 +46,14 @@ function makeFakeSupabase(existingConfig: Record<string, unknown>) {
   };
 
   return {
-    client: { from: () => builder },
+    client: {
+      from: (table: string) => {
+        tables.push(table);
+        return builder;
+      },
+    },
     updatePayloads,
+    tables,
   };
 }
 
@@ -151,5 +159,21 @@ describe('dispatchUpdateStudioConfig — peek teaser timing (first contact 2026-
     expect('peekDelayMs' in after).toBe(false);
     expect('peekDurationMs' in after).toBe(false);
     expect(after.peekMessage).toBe('Teaser');
+  });
+});
+
+describe('dispatchUpdateStudioConfig — reseller brand', () => {
+  it("saves a client's branding to that client only, never to the reseller's row", async () => {
+    const fake = makeFakeSupabase({ branding: { primaryColor: '#111111' } });
+    const result = await dispatchUpdateStudioConfig(
+      { branding: { primaryColor: '#aa8e5f', logoUrl: 'https://cdn.example/brand-logos/client/logo' } },
+      ctx,
+      fake.client as unknown as AuthSupabaseClient,
+    );
+
+    expect(result.success).toBe(true);
+    expect(fake.tables.every((table) => table === 'tenants')).toBe(true);
+    expect(adminRpc).not.toHaveBeenCalled();
+    expect(adminFrom).not.toHaveBeenCalled();
   });
 });

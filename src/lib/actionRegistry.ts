@@ -1,6 +1,4 @@
 import { createAuthClient } from '@/lib/auth/server';
-import { supabaseAdmin } from '@/lib/supabase/admin';
-import { userIsResellerStaff } from '@/lib/auth/tenant-access';
 import { ClientWidgetStudioSchema, ClientWidgetStudio } from '@/lib/schemas/client-config.schema';
 import { ZodError, ZodIssue } from 'zod';
 
@@ -22,7 +20,7 @@ export interface ActionResult<T = unknown> {
   error?: string;
   /**
    * Set when the primary config write succeeded but a secondary side-effect
-   * (e.g. reseller branding propagation) failed. Lets the caller/UI show a
+   * failed. Lets the caller/UI show a
    * partial-success message instead of a false clean "saved successfully".
    */
   partialFailure?: { step: string; error: string };
@@ -317,80 +315,11 @@ export async function dispatchUpdateStudioConfig(
     throw new Error(error.message);
   }
 
-  const { data: tenantRecord } = await client
-    .from('tenants')
-    .select('reseller_id')
-    .eq('id', tenantId)
-    .maybeSingle();
-
-  // Propagate branding changes to the linked reseller so live widgets
-  // reading resellers.branding_colors / branding_assets stay in sync
-  // with the tenant widget_config. This is fire-and-forget: tenant config
-  // is the source of truth, so reseller sync failures must not block the
-  // save or surface partialFailure to the client.
-  //
-  // Reseller branding is shared by every client of the reseller, so only the
-  // reseller's own staff may push to it. A client saving their own widget
-  // never changes the reseller's look.
-  const resellerId = tenantRecord?.reseller_id as string | undefined;
-  if (resellerId && (await userIsResellerStaff(ctx.userId, resellerId))) {
-    void (async () => {
-      try {
-        let resellerTenantId: string | undefined;
-        try {
-          const { data: resellerRecord } = await supabaseAdmin
-            .from('resellers')
-            .select('tenant_id')
-            .eq('id', resellerId)
-            .single();
-          resellerTenantId = resellerRecord?.tenant_id;
-        } catch (lookupErr) {
-          console.warn('[dispatchUpdateStudioConfig] Reseller lookup failed:', lookupErr);
-          return;
-        }
-
-        if (!resellerTenantId) {
-          return;
-        }
-
-        const propagatedPayload = { ...(nextConfig.branding as Record<string, unknown>) };
-        const brandingColor = (propagatedPayload.primaryColor as string | undefined) ?? '#0097b2';
-        const accentColor = (propagatedPayload.accentColor as string | undefined) ?? '#D4AF37';
-        const logoUrl = (propagatedPayload.logoUrl as string | undefined) ?? null;
-
-        try {
-          const { error: rpcError } = await supabaseAdmin.rpc(
-            'sync_reseller_branding',
-            {
-              p_tenant_id: resellerTenantId,
-              p_branding_bag: {
-                primaryColor: brandingColor,
-                accentColor: accentColor,
-                logoUrl: logoUrl,
-                favicon: null,
-                metaTitle: null,
-                metaDescription: null,
-                typography: { headingFont: 'Inter', bodyFont: 'Inter' },
-                borderRadius: 8,
-                mode: 'light',
-              },
-              p_expected_version: 1,
-            }
-          );
-
-          if (rpcError) {
-            const message = rpcError instanceof Error ? rpcError.message : JSON.stringify(rpcError);
-            console.error('[dispatchUpdateStudioConfig] Reseller propagation failed:', message);
-          }
-        } catch (rpcErr) {
-          const message = rpcErr instanceof Error ? rpcErr.message : String(rpcErr);
-          console.error('[dispatchUpdateStudioConfig] Reseller propagation threw:', message);
-        }
-      } catch (outerErr) {
-        console.error('[dispatchUpdateStudioConfig] Reseller sync unexpected error:', outerErr);
-      }
-    })();
-  }
+  // The save changes this client's widget only. A reseller's own brand (its
+  // name, colours and logo on the resellers row) is shared by every client
+  // and by the reseller's sign-up pages, so a client's look is never copied
+  // onto it. That copy used to happen here, and made the last client saved
+  // the brand of every client and of the self-serve sign-up page.
 
   return { success: true };
 }

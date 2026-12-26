@@ -269,6 +269,11 @@ npm run typecheck  # Type-check with tsc --noEmit
 ### Atomic Branding Commit
 The `sync_reseller_branding` RPC commits branding atomically via `SELECT...FOR UPDATE` on the `resellers.branding` JSONB column. Legacy `version_stamp`/`branding_bag` columns were dropped in migration `20260717_strip_version_stamp_from_sync_reseller_branding.sql`.
 
+Only the reseller's own branding page (`/api/reseller/[slug]/sync-brand`) writes the reseller's row. Saving a client's branding (`updateStudioConfig`) writes that client's tenant row only. Until December 2026 it also copied the client's colours and logo onto the reseller, so the last client saved became the reseller's brand on the sign-up pages; `20261226150100_repair_reseller_brand_from_clients.sql` clears logos copied that way.
+
+### Billing country
+The onboarding form preselects the visitor's country from Vercel's `x-vercel-ip-country` header, then the first entry of `platform_settings.billing_checkout_countries` (`defaultSignupCountry`). The browser language is not used. The owner can correct the country from the plan card until the account has a plan, a saved card or a payment (`billing_country_editable`, `billing_set_country`, `POST /api/billing/country`); the currency follows the country.
+
 ### Unified Data Access Layer (DAL)
 Client deletion logic centralized in `src/lib/db/reseller-clients.ts` via `deleteResellerClients` and `deleteResellerTenant` helpers, embedding cryptographic `reseller_id` isolation directly into database mutations.
 
