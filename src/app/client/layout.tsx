@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import Link from 'next/link';
 import { useRef, useState, useEffect } from 'react';
 import { OverlayController } from '@/components/client/OverlayController';
@@ -14,6 +14,8 @@ import { resolveClientTenant } from '@/lib/client/resolveClientTenant';
 import { loadClientConsoleBrand, type ClientConsoleBrand } from '@/lib/client/console-brand';
 import { SignOutButton } from '@/components/auth/SignOutButton';
 import { PLATFORM_BRAND } from '@/config/platform-brand';
+import { THEME_PORTAL_ID, themeVariables } from '@/lib/branding/theme';
+import { themeFontClasses } from '@/lib/branding/theme-fonts';
 
 type CommandIntent = 'list_capabilities' | 'view_status' | 'get_help' | 'show_analytics' | null;
 
@@ -129,15 +131,21 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
   const provider = consoleBrand?.provider ?? null;
   const businessName = consoleBrand?.businessName ?? null;
 
+  // Night studio theme in the provider's accent. Until the brand is read, and
+  // for a provider with no colour, the theme stays neutral: a client never
+  // sees another company's colour.
+  const themeStyle = themeVariables(provider?.primaryColor ?? null) as CSSProperties;
+
   const innerContent = (
-    <div className="font-agrandir antialiased text-white min-h-screen bg-transparent overflow-x-clip flex flex-col">
-      {/* Fixed Background Matrix — binary/code matrix bleed with deep dark preservation */}
-      <div className="fixed top-0 left-0 w-[100vw] h-[100vh] z-[-10] bg-[url('/clientsbg.jpg')] bg-cover bg-center bg-no-repeat">
-        <div className="absolute inset-0 bg-black/60" />
-      </div>
+    <div
+      className={`lc-theme ${themeFontClasses} font-lc-body antialiased text-lc-text min-h-screen bg-transparent overflow-x-clip flex flex-col`}
+      style={themeStyle}
+    >
+      {/* Fixed backdrop behind the glass: dark gradient and a glow in the accent */}
+      <div className="lc-backdrop fixed top-0 left-0 w-[100vw] h-[100vh] z-[-10]" aria-hidden="true" />
 
       {/* Responsive Header Bar — collapses to a slide-out sheet below md */}
-      <header className="w-full flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-800/40 bg-black/30 backdrop-blur-xl">
+      <header className="w-full flex items-center justify-between gap-3 px-4 py-3 border-b border-lc-line bg-[rgba(10,11,15,0.45)] backdrop-blur-xl">
         {/* Left cluster: brand identity */}
         <div className="flex items-center gap-3 min-w-0">
           {/* Provider credit (the client's reseller) — hidden on mobile */}
@@ -169,21 +177,21 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
           <div className="hidden md:flex items-center gap-2 whitespace-nowrap">
             <Link
               href="/client/dashboard/studio/branding"
-              className="text-[8.5px] md:text-[9.5px] tracking-[0.18em] uppercase font-light text-zinc-400 hover:text-cyan-400 transition-colors"
+              className="text-[8.5px] md:text-[9.5px] tracking-[0.18em] uppercase font-light text-zinc-400 hover:text-lc-accent-text transition-colors"
               aria-label="Open Branding Studio"
             >
               Branding
             </Link>
             <Link
               href="/client/dashboard/studio/persona"
-              className="text-[8.5px] md:text-[9.5px] tracking-[0.18em] uppercase font-light text-zinc-400 hover:text-cyan-400 transition-colors"
+              className="text-[8.5px] md:text-[9.5px] tracking-[0.18em] uppercase font-light text-zinc-400 hover:text-lc-accent-text transition-colors"
               aria-label="Open AI Persona Settings"
             >
               Persona
             </Link>
             <Link
               href="/client/dashboard/appointments"
-              className="text-[8.5px] md:text-[9.5px] tracking-[0.18em] uppercase font-light text-zinc-400 hover:text-cyan-400 transition-colors"
+              className="text-[8.5px] md:text-[9.5px] tracking-[0.18em] uppercase font-light text-zinc-400 hover:text-lc-accent-text transition-colors"
               aria-label="View Appointment Requests"
             >
               Appointments
@@ -201,7 +209,7 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
 
           {/* Navigation status (desktop only) */}
           <div className="hidden md:flex items-center gap-1.5 whitespace-nowrap">
-            <span className="inline-block w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+            <span className="inline-block w-1.5 h-1.5 rounded-full bg-lc-accent-text animate-pulse" />
             <span className="text-zinc-400 text-[8.5px] md:text-[9.5px] tracking-[0.18em] uppercase font-light">
               Dashboard
             </span>
@@ -240,7 +248,7 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
           />
           <div className="absolute top-0 right-0 h-full w-64 max-w-[80vw] bg-slate-950/95 backdrop-blur-xl border-l border-white/10 shadow-2xl flex flex-col">
             <div className="flex items-center justify-between px-4 py-4 border-b border-white/10">
-              <span className="text-[9px] tracking-[0.18em] uppercase text-zinc-400 font-agrandir">
+              <span className="text-[9px] tracking-[0.18em] uppercase text-zinc-400 font-lc-display">
                 Menu
               </span>
               <button
@@ -260,21 +268,21 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
               <Link
                 href="/client/dashboard/studio/branding"
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center min-h-[44px] px-4 rounded-xl text-xs tracking-[0.18em] uppercase font-light text-zinc-300 hover:text-cyan-400 hover:bg-white/5 transition-colors font-agrandir"
+                className="flex items-center min-h-[44px] px-4 rounded-xl text-xs tracking-[0.18em] uppercase font-light text-zinc-300 hover:text-lc-accent-text hover:bg-white/5 transition-colors font-lc-display"
               >
                 Branding
               </Link>
               <Link
                 href="/client/dashboard/studio/persona"
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center min-h-[44px] px-4 rounded-xl text-xs tracking-[0.18em] uppercase font-light text-zinc-300 hover:text-cyan-400 hover:bg-white/5 transition-colors font-agrandir"
+                className="flex items-center min-h-[44px] px-4 rounded-xl text-xs tracking-[0.18em] uppercase font-light text-zinc-300 hover:text-lc-accent-text hover:bg-white/5 transition-colors font-lc-display"
               >
                 Persona
               </Link>
               <Link
                 href="/client/dashboard/appointments"
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center min-h-[44px] px-4 rounded-xl text-xs tracking-[0.18em] uppercase font-light text-zinc-300 hover:text-cyan-400 hover:bg-white/5 transition-colors font-agrandir"
+                className="flex items-center min-h-[44px] px-4 rounded-xl text-xs tracking-[0.18em] uppercase font-light text-zinc-300 hover:text-lc-accent-text hover:bg-white/5 transition-colors font-lc-display"
               >
                 Appointments
               </Link>
@@ -282,7 +290,7 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
             </nav>
 
             <div className="mt-auto px-4 py-4 border-t border-white/10 flex items-center gap-1.5">
-              <span className="inline-block w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+              <span className="inline-block w-1.5 h-1.5 rounded-full bg-lc-accent-text animate-pulse" />
               <span className="text-zinc-400 text-[9px] tracking-[0.18em] uppercase font-light">
                 Dashboard
               </span>
@@ -293,7 +301,7 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
 
       {/* STT Layer - Dedicated full-width container beneath header */}
       <div className="w-full px-4 mt-2 h-5 flex items-center justify-center">
-        <span className={`text-[#0097b2]/60 text-[10px] font-mono uppercase tracking-tight italic transition-opacity duration-200 ${
+        <span className={`text-lc-accent-text/60 text-[10px] font-mono uppercase tracking-tight italic transition-opacity duration-200 ${
           transcript || isRecording ? 'opacity-100' : 'opacity-30'
         }`}>
           {transcript ? `Detected: "${transcript}"` : (isRecording ? 'Listening...' : '\u2009')}
@@ -304,6 +312,9 @@ export default function ClientLayout({ children }: { children: ReactNode }) {
       <main className="flex-1 w-full">
         {children}
       </main>
+
+      {/* Modals portal here so they keep the theme (see THEME_PORTAL_ID) */}
+      <div id={THEME_PORTAL_ID} />
 
       {/* Overlay Controller */}
       <OverlayController ref={overlayRef} commandIntent={commandIntent ?? undefined} onCommandClose={() => setCommandIntent(null)} clientProfile={clientProfile} />

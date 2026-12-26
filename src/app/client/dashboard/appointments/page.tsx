@@ -74,7 +74,7 @@ export default function AppointmentsPage() {
         <AppointmentsDashboard tenantId={tenantId} accessToken={accessToken} />
       ) : (
         <div className="flex items-center justify-center py-24">
-          <span className="text-xs text-zinc-500 font-agrandir animate-pulse">
+          <span className="text-xs text-zinc-500 font-lc-display animate-pulse">
             Loading…
           </span>
         </div>

@@ -44,6 +44,8 @@ export interface PlatformBrand {
     /** White from the logo background. */
     paper: string;
   };
+  /** The picture behind the homepage and the self-serve pages' glass, from /public. */
+  backdropImage: string;
   /** Public entry points. Routes, not absolute URLs, so a domain change needs no edit here. */
   routes: {
     signUp: string;
@@ -102,6 +104,7 @@ export const PLATFORM_BRAND: PlatformBrand = {
     accent: '#e8032c',
     paper: '#ffffff',
   },
+  backdropImage: '/home-bg.jpg',
   routes: {
     signUp: '/sign-up',
     clientLogin: '/client-auth',

@@ -16,6 +16,12 @@ export interface SelfServeBrand {
   name: string;
   /** Six-digit hex colour for buttons and links. */
   accentColor: string;
+  /**
+   * The picture behind the glass, from /public, or null for the plain dark
+   * backdrop. The self-serve pages always belong to the direct reseller, the
+   * platform itself, so they use the platform's picture.
+   */
+  backdropImage: string | null;
   logo: {
     src: string;
     alt: string;
@@ -33,6 +39,7 @@ export function platformSelfServeBrand(): SelfServeBrand {
   return {
     name,
     accentColor: PLATFORM_BRAND.colors.accent,
+    backdropImage: PLATFORM_BRAND.backdropImage,
     logo: {
       src: PLATFORM_BRAND.logo.src,
       alt: PLATFORM_BRAND.logo.alt,
@@ -51,6 +58,7 @@ export function selfServeBrandFromReseller(row: ResellerBrandRow | null): SelfSe
   return {
     name: fromRow.name,
     accentColor: fromRow.primaryColor ?? fallback.accentColor,
+    backdropImage: fallback.backdropImage,
     logo: fromRow.logoUrl
       ? { src: fromRow.logoUrl, alt: fromRow.name, onPlate: false, remote: true }
       : { ...fallback.logo, alt: fromRow.name },

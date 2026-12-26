@@ -8,7 +8,7 @@ import { SELF_SERVE_ROUTES } from '@/lib/selfserve/routes';
 import { createClient } from '@/lib/supabase/client';
 
 const inputClass =
-  'w-full rounded-lg border border-gray-300 px-4 py-2.5 text-gray-900 outline-none transition focus:border-transparent focus:ring-2 focus:ring-[var(--ss-accent)]';
+  'lc-field w-full rounded-lg px-4 py-2.5 transition';
 
 export default function OnboardingForm({
   countries,
@@ -57,7 +57,7 @@ export default function OnboardingForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-4" noValidate>
       <div>
-        <label htmlFor="onboarding-name" className="mb-1 block text-sm font-medium text-gray-700">
+        <label htmlFor="onboarding-name" className="mb-1 block text-sm font-medium text-lc-text">
           Business name
         </label>
         <input
@@ -73,7 +73,7 @@ export default function OnboardingForm({
         />
       </div>
       <div>
-        <label htmlFor="onboarding-website" className="mb-1 block text-sm font-medium text-gray-700">
+        <label htmlFor="onboarding-website" className="mb-1 block text-sm font-medium text-lc-text">
           Website address
         </label>
         <input
@@ -87,10 +87,10 @@ export default function OnboardingForm({
           onChange={(e) => setWebsite(e.target.value)}
           className={inputClass}
         />
-        <p className="mt-1 text-xs text-gray-500">The website where you will put your assistant.</p>
+        <p className="mt-1 text-xs text-lc-muted">The website where you will put your assistant.</p>
       </div>
       <div>
-        <label htmlFor="onboarding-country" className="mb-1 block text-sm font-medium text-gray-700">
+        <label htmlFor="onboarding-country" className="mb-1 block text-sm font-medium text-lc-text">
           Country
         </label>
         <select
@@ -109,13 +109,13 @@ export default function OnboardingForm({
             </option>
           ))}
         </select>
-        <p className="mt-1 text-xs text-gray-500">
+        <p className="mt-1 text-xs text-lc-muted">
           {countryHint(checkoutCountryNames)}
         </p>
       </div>
 
       {error && (
-        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p role="alert" className="rounded-lg border border-red-400/30 bg-red-500/15 px-3 py-2 text-sm text-red-200">
           {error}
         </p>
       )}
@@ -123,7 +123,7 @@ export default function OnboardingForm({
       <button
         type="submit"
         disabled={submitting}
-        className="w-full rounded-lg bg-[var(--ss-accent)] px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-60"
+        className="w-full rounded-lg bg-lc-accent px-4 py-2.5 text-sm font-semibold text-lc-on-accent transition hover:opacity-90 disabled:opacity-60"
       >
         {submitting ? 'Setting up…' : 'Create my assistant'}
       </button>

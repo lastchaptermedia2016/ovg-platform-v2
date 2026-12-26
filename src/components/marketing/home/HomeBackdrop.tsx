@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, type MouseEvent } from "react";
 import { motion } from "framer-motion";
+import { PLATFORM_BRAND } from "@/config/platform-brand";
 
 /**
  * The homepage background: the photo, the particle field, the breathing glow
@@ -110,7 +111,7 @@ export function HomeBackdrop({ children }: { children: React.ReactNode }) {
   return (
     <div
       className="min-h-screen bg-cover bg-center bg-no-repeat relative"
-      style={{ backgroundImage: "url('/home-bg.jpg')" }}
+      style={{ backgroundImage: `url('${PLATFORM_BRAND.backdropImage}')` }}
     >
       {/* Particle canvas fixed behind everything */}
       <ParticleCanvas />

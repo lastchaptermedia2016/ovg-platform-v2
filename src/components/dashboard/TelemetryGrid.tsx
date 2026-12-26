@@ -11,7 +11,7 @@ export default function TelemetryGrid({ tenantId }: TelemetryGridProps) {
 
   if (isLoading) {
     return (
-      <div className="w-full rounded-2xl border border-white/10 bg-slate-950/15 backdrop-blur-md p-5 md:p-6 text-xs text-zinc-400 font-agrandir">
+      <div className="lc-panel w-full rounded-2xl p-5 md:p-6 text-xs text-zinc-400 font-lc-display">
         Loading telemetry…
       </div>
     );
@@ -19,7 +19,7 @@ export default function TelemetryGrid({ tenantId }: TelemetryGridProps) {
 
   if (error !== null) {
     return (
-      <div className="w-full rounded-2xl border border-red-500/30 bg-red-500/5 backdrop-blur-md p-5 md:p-6 text-xs text-red-400 font-agrandir">
+      <div className="w-full rounded-2xl border border-red-500/30 bg-red-500/5 backdrop-blur-md p-5 md:p-6 text-xs text-red-400 font-lc-display">
         {error}
       </div>
     );
@@ -27,7 +27,7 @@ export default function TelemetryGrid({ tenantId }: TelemetryGridProps) {
 
   if (metrics.totalCalls === 0) {
     return (
-      <div className="w-full rounded-2xl border border-white/10 bg-slate-950/15 backdrop-blur-md p-5 md:p-6 text-xs text-zinc-400 font-agrandir">
+      <div className="lc-panel w-full rounded-2xl p-5 md:p-6 text-xs text-zinc-400 font-lc-display">
         No data captured
       </div>
     );
@@ -37,7 +37,7 @@ export default function TelemetryGrid({ tenantId }: TelemetryGridProps) {
     {
       label: 'Total Interactions',
       value: metrics.totalCalls.toLocaleString(),
-      accent: 'text-cyan-400',
+      accent: 'text-lc-accent-text',
     },
     {
       label: 'Avg. Response Time',
@@ -56,12 +56,12 @@ export default function TelemetryGrid({ tenantId }: TelemetryGridProps) {
       {cards.map((metric) => (
         <div
           key={metric.label}
-          className="w-full rounded-2xl border border-white/10 bg-slate-950/15 backdrop-blur-md p-4 md:p-5"
+          className="lc-panel w-full rounded-2xl p-4 md:p-5"
         >
-          <p className="text-[9px] font-bold tracking-widest text-slate-500 uppercase font-agrandir mb-1">
+          <p className="text-[9px] font-bold tracking-widest text-slate-500 uppercase font-lc-display mb-1">
             {metric.label}
           </p>
-          <p className={`font-agrandir text-lg md:text-xl font-black tracking-tight ${metric.accent}`}>
+          <p className={`font-lc-display text-lg md:text-xl font-black tracking-tight ${metric.accent}`}>
             {metric.value}
           </p>
         </div>

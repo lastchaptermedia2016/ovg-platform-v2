@@ -132,12 +132,12 @@ export default function PersonaPage() {
   }, []);
 
   return (
-    <div className="w-full rounded-2xl border border-white/10 bg-slate-950/15 backdrop-blur-xl p-4 sm:p-6">
+    <div className="lc-panel w-full rounded-2xl p-4 sm:p-6">
       <div className="mb-6">
-        <h2 className="text-sm font-medium text-white font-agrandir mb-1">
+        <h2 className="text-sm font-medium text-white font-lc-display mb-1">
           Persona Configuration
         </h2>
-        <p className="text-xs text-zinc-400 font-agrandir">
+        <p className="text-xs text-zinc-400 font-lc-display">
           Define the AI&apos;s operational mode, system directive, inference behavior, and voice fallback strategy.
         </p>
       </div>
@@ -145,7 +145,7 @@ export default function PersonaPage() {
       <div className="space-y-5">
         {/* Greeting */}
         <div>
-          <label className="block text-sm font-medium text-zinc-300 mb-2 font-agrandir">
+          <label className="block text-sm font-medium text-zinc-300 mb-2 font-lc-display">
             Widget Greeting
           </label>
           <textarea
@@ -156,7 +156,7 @@ export default function PersonaPage() {
             }}
             rows={3}
             placeholder="Enter the initial greeting shown in the public widget..."
-            className="w-full px-3 py-2 rounded-lg bg-slate-900 text-white border border-white/10 focus:border-cyan-500 outline-none transition-colors text-sm resize-y"
+            className="w-full px-3 py-2 rounded-lg bg-slate-900 text-white border border-white/10 focus:border-lc-accent-text outline-none transition-colors text-sm resize-y"
           />
           <p className="text-xs text-zinc-500 mt-1">
             The first message visitors see when opening the chat widget.
@@ -165,7 +165,7 @@ export default function PersonaPage() {
 
         {/* Peek Teaser Message */}
         <div>
-          <label htmlFor="peek-message" className="block text-sm font-medium text-zinc-300 mb-2 font-agrandir">
+          <label htmlFor="peek-message" className="block text-sm font-medium text-zinc-300 mb-2 font-lc-display">
             Peek Teaser Message
           </label>
           <textarea
@@ -178,7 +178,7 @@ export default function PersonaPage() {
             rows={2}
             maxLength={140}
             placeholder="Have a question? We're here to help."
-            className="w-full px-3 py-2 rounded-lg bg-slate-900 text-white border border-white/10 focus:border-cyan-500 outline-none transition-colors text-sm resize-y"
+            className="w-full px-3 py-2 rounded-lg bg-slate-900 text-white border border-white/10 focus:border-lc-accent-text outline-none transition-colors text-sm resize-y"
           />
           <div className="flex items-center justify-between mt-1">
             <p className="text-xs text-zinc-500">
@@ -192,7 +192,7 @@ export default function PersonaPage() {
 
         {/* Peek Teaser CTA */}
         <div>
-          <label htmlFor="peek-cta" className="block text-sm font-medium text-zinc-300 mb-2 font-agrandir">
+          <label htmlFor="peek-cta" className="block text-sm font-medium text-zinc-300 mb-2 font-lc-display">
             Peek Teaser CTA
           </label>
           <input
@@ -205,7 +205,7 @@ export default function PersonaPage() {
             }}
             maxLength={60}
             placeholder="Chat with us →"
-            className="w-full px-3 py-2 rounded-lg bg-slate-900 text-white border border-white/10 focus:border-cyan-500 outline-none transition-colors text-sm"
+            className="w-full px-3 py-2 rounded-lg bg-slate-900 text-white border border-white/10 focus:border-lc-accent-text outline-none transition-colors text-sm"
           />
           <p className="text-xs text-zinc-500 mt-1">
             Optional call-to-action label on the teaser. Blank uses &quot;Chat with us →&quot;.
@@ -219,7 +219,7 @@ export default function PersonaPage() {
             ['peekDurationMs', 'peek-duration', 'Teaser hides after (s)', '0', 'Blank or 0: it stays until closed.'],
           ] as const).map(([key, id, label, placeholder, help]) => (
             <div key={key}>
-              <label htmlFor={id} className="block text-sm font-medium text-zinc-300 mb-2 font-agrandir">
+              <label htmlFor={id} className="block text-sm font-medium text-zinc-300 mb-2 font-lc-display">
                 {label}
               </label>
               <input
@@ -236,7 +236,7 @@ export default function PersonaPage() {
                   clearFeedback();
                 }}
                 placeholder={placeholder}
-                className="w-full px-3 py-2 rounded-lg bg-slate-900 text-white border border-white/10 focus:border-cyan-500 outline-none transition-colors text-sm"
+                className="w-full px-3 py-2 rounded-lg bg-slate-900 text-white border border-white/10 focus:border-lc-accent-text outline-none transition-colors text-sm"
               />
               <p className="text-xs text-zinc-500 mt-1">{help}</p>
             </div>
@@ -245,7 +245,7 @@ export default function PersonaPage() {
 
         {/* Persona Mode Selector */}
         <div>
-          <label className="block text-sm font-medium text-zinc-300 mb-2 font-agrandir">
+          <label className="block text-sm font-medium text-zinc-300 mb-2 font-lc-display">
             Persona Mode
           </label>
           <div className="grid grid-cols-2 gap-3">
@@ -257,11 +257,11 @@ export default function PersonaPage() {
                   onClick={() => handleModeChange(mode.value)}
                   className={`rounded-xl px-4 py-3 text-left transition-all duration-200 border ${
                     isActive
-                      ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-300'
+                      ? 'bg-lc-accent/15 border-lc-accent-text/40 text-lc-accent-text'
                       : 'bg-slate-900/40 border-white/10 text-zinc-400 hover:border-white/20 hover:text-zinc-300'
                   }`}
                 >
-                  <span className="block text-xs font-semibold font-agrandir">
+                  <span className="block text-xs font-semibold font-lc-display">
                     {mode.label}
                   </span>
                   <span className="block text-[10px] mt-0.5 opacity-80">
@@ -278,7 +278,7 @@ export default function PersonaPage() {
 
         {/* System Prompt */}
         <div>
-          <label className="block text-sm font-medium text-zinc-300 mb-2 font-agrandir">
+          <label className="block text-sm font-medium text-zinc-300 mb-2 font-lc-display">
             System Prompt
           </label>
           <textarea
@@ -289,7 +289,7 @@ export default function PersonaPage() {
             }}
             rows={6}
             placeholder="Enter the primary AI directive..."
-            className="w-full px-3 py-2 rounded-lg bg-slate-900 text-white border border-white/10 focus:border-cyan-500 outline-none transition-colors text-sm font-mono resize-y"
+            className="w-full px-3 py-2 rounded-lg bg-slate-900 text-white border border-white/10 focus:border-lc-accent-text outline-none transition-colors text-sm font-mono resize-y"
           />
           <p className="text-xs text-zinc-500 mt-1">
             Multi-line directive that defines the AI&apos;s core behavior and response framework.
@@ -298,7 +298,7 @@ export default function PersonaPage() {
 
         {/* Temperature */}
         <div>
-          <label className="block text-sm font-medium text-zinc-300 mb-2 font-agrandir">
+          <label className="block text-sm font-medium text-zinc-300 mb-2 font-lc-display">
             Temperature
           </label>
           <div className="flex items-center gap-4">
@@ -312,9 +312,9 @@ export default function PersonaPage() {
                 setDraftConfig((prev) => ({ ...prev, temperature: parseFloat(e.target.value) }));
                 clearFeedback();
               }}
-              className="flex-1 h-2 bg-slate-900 rounded-lg appearance-none cursor-pointer accent-cyan-500"
+              className="flex-1 h-2 bg-slate-900 rounded-lg appearance-none cursor-pointer accent-lc-accent"
             />
-            <span className="text-xs font-mono text-cyan-400 w-10 text-right">
+            <span className="text-xs font-mono text-lc-accent-text w-10 text-right">
               {draftConfig.temperature.toFixed(1)}
             </span>
           </div>
@@ -325,11 +325,11 @@ export default function PersonaPage() {
 
         {/* Voice Fallback Strategy */}
         <div className="rounded-xl border border-white/10 bg-slate-900/40 p-4">
-          <p className="text-xs font-semibold text-white mb-3 font-agrandir">
+          <p className="text-xs font-semibold text-white mb-3 font-lc-display">
             Voice Fallback Strategy
           </p>
           <div className="space-y-1">
-            <label className="block text-sm font-medium text-zinc-300 mb-2 font-agrandir">
+            <label className="block text-sm font-medium text-zinc-300 mb-2 font-lc-display">
               Preferred Voice
             </label>
             <select
@@ -338,7 +338,7 @@ export default function PersonaPage() {
                 setDraftConfig((prev) => ({ ...prev, voiceId: e.target.value }));
                 clearFeedback();
               }}
-              className="w-full px-3 py-2 rounded-lg bg-slate-900 text-white border border-white/10 focus:border-cyan-500 outline-none transition-colors text-sm"
+              className="w-full px-3 py-2 rounded-lg bg-slate-900 text-white border border-white/10 focus:border-lc-accent-text outline-none transition-colors text-sm"
             >
               <option value="">Select a voice...</option>
               {VOICE_OPTIONS.map((voice) => (
@@ -382,7 +382,7 @@ export default function PersonaPage() {
       <button
         onClick={handleSave}
         disabled={isLoading}
-        className="mt-6 w-full py-2.5 rounded-lg bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white font-semibold text-sm transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-cyan-500/10 hover:shadow-cyan-500/20 font-agrandir"
+        className="mt-6 w-full py-2.5 rounded-lg bg-lc-accent hover:opacity-90 text-lc-on-accent font-semibold text-sm transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-lc-accent/10 hover:shadow-lc-accent/20 font-lc-display"
         aria-busy={isLoading}
       >
         {isLoading ? 'Saving...' : 'Save Configuration'}

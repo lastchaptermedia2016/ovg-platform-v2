@@ -57,7 +57,7 @@ const CountrySchema = z.object({ country: z.string(), currency: z.string() });
 const button =
   'rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold text-zinc-100 transition hover:bg-white/10 disabled:opacity-50';
 const primary =
-  'rounded-lg bg-cyan-500/90 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:opacity-50';
+  'rounded-lg bg-lc-accent px-3 py-1.5 text-xs font-semibold text-lc-on-accent transition hover:opacity-90 disabled:opacity-50';
 
 function planLine(plan: BillingPlanOption, currency: string | null): string {
   const parts = [
@@ -432,7 +432,7 @@ function BillingCountry(props: {
         {' · '}
         <button
           type="button"
-          className="font-semibold text-cyan-300 underline-offset-2 hover:underline disabled:opacity-50"
+          className="font-semibold text-lc-accent-text underline-offset-2 hover:underline disabled:opacity-50"
           disabled={props.disabled}
           onClick={() => {
             setChoice(props.countryCode ?? '');
@@ -454,7 +454,7 @@ function BillingCountry(props: {
         id="billing-country"
         value={choice}
         onChange={(e) => setChoice(e.target.value)}
-        className="w-full rounded-lg border border-white/20 bg-slate-950 px-2 py-1.5 text-sm text-zinc-100"
+        className="lc-field w-full rounded-lg px-2 py-1.5 text-sm"
       >
         <option value="" disabled>
           Choose your country
@@ -486,8 +486,8 @@ function BillingCountry(props: {
 
 function Shell({ children }: { children: ReactNode }) {
   return (
-    <section className="w-full rounded-2xl border border-white/10 bg-slate-950/15 p-5 backdrop-blur-md md:p-6">
-      <h2 className="font-agrandir text-sm font-semibold uppercase tracking-widest text-zinc-200">Your plan</h2>
+    <section className="lc-panel w-full rounded-2xl p-5 md:p-6">
+      <h2 className="font-lc-display text-sm font-semibold uppercase tracking-widest text-zinc-200">Your plan</h2>
       {children}
     </section>
   );

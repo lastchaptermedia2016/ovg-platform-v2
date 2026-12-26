@@ -613,11 +613,11 @@ export function LiveChatInbox({ tenantId, accessToken }: LiveChatInboxProps) {
   const selected = conversations.find((c) => c.id === selectedConversationId);
 
   return (
-    <div className="fixed bottom-6 right-6 z-40 w-[860px] max-w-[calc(100vw-3rem)] font-agrandir transition-all duration-300 ease-out">
-      <div className="overflow-hidden rounded-2xl border border-white/15 bg-[#0a0f1d]/75 backdrop-blur-md shadow-2xl transition-all duration-300">
+    <div className="fixed bottom-6 right-6 z-40 w-[860px] max-w-[calc(100vw-3rem)] font-lc-display transition-all duration-300 ease-out">
+      <div className="lc-panel overflow-hidden rounded-2xl shadow-2xl transition-all duration-300">
         <div className={`flex items-center justify-between px-4 py-3 bg-black/30 ${expanded ? 'border-b border-white/10' : ''}`}>
           <div className="flex items-center gap-2">
-            <MessageSquare className="h-4 w-4 text-cyan-400" />
+            <MessageSquare className="h-4 w-4 text-lc-accent-text" />
             <span className="text-xs font-semibold tracking-wide text-white">Live Chat Inbox</span>
             {conversations.length > 0 && (
               <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-zinc-300">
@@ -630,7 +630,7 @@ export function LiveChatInbox({ tenantId, accessToken }: LiveChatInboxProps) {
               type="button"
               onClick={loadConversations}
               aria-label="Refresh conversations"
-              className="rounded-md p-1 text-zinc-400 transition-colors hover:bg-white/5 hover:text-cyan-300 focus:outline-none focus:ring-1 focus:ring-white/20"
+              className="rounded-md p-1 text-zinc-400 transition-colors hover:bg-white/5 hover:text-lc-accent-text focus:outline-none focus:ring-1 focus:ring-white/20"
             >
               <RefreshCw className="h-3.5 w-3.5" />
             </button>
@@ -643,7 +643,7 @@ export function LiveChatInbox({ tenantId, accessToken }: LiveChatInboxProps) {
               })}
               aria-label={expanded ? 'Minimize chat' : 'Expand chat'}
               aria-expanded={expanded}
-              className="rounded-md p-1 text-zinc-400 transition-colors hover:bg-white/5 hover:text-cyan-300 focus:outline-none focus:ring-1 focus:ring-white/20"
+              className="rounded-md p-1 text-zinc-400 transition-colors hover:bg-white/5 hover:text-lc-accent-text focus:outline-none focus:ring-1 focus:ring-white/20"
             >
               {expanded ? <Minus className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
             </button>
@@ -673,8 +673,8 @@ export function LiveChatInbox({ tenantId, accessToken }: LiveChatInboxProps) {
                       onClick={() => handleSelectConversation(conv.id)}
                       className={[
                         'w-full text-left px-3 py-2.5 border-b border-white/5 transition-colors',
-                        isSelected ? 'bg-cyan-500/10' : 'hover:bg-white/5',
-                        isFlashing ? 'animate-pulse ring-1 ring-cyan-400 ring-offset-1 ring-offset-[#0a0f1d]' : '',
+                        isSelected ? 'bg-lc-accent/10' : 'hover:bg-white/5',
+                        isFlashing ? 'animate-pulse ring-1 ring-lc-accent-text ring-offset-1 ring-offset-[#0a0f1d]' : '',
                       ].join(' ')}
                     >
                       <div className="flex items-center justify-between gap-2 min-w-0">
@@ -694,7 +694,7 @@ export function LiveChatInbox({ tenantId, accessToken }: LiveChatInboxProps) {
                         </div>
                         <div className="flex items-center gap-1.5 flex-shrink-0">
                           {conv.hasUnread && (
-                            <span className="h-2 w-2 rounded-full bg-cyan-400" />
+                            <span className="h-2 w-2 rounded-full bg-lc-accent-text" />
                           )}
                           <span className="text-[10px] text-zinc-500">{conv.messageCount}</span>
                         </div>
@@ -762,7 +762,7 @@ export function LiveChatInbox({ tenantId, accessToken }: LiveChatInboxProps) {
                         className={[
                           'rounded-2xl border px-4 py-2.5 text-xs leading-relaxed transition-colors duration-200',
                           msg.sender_id === currentUserId
-                            ? 'bg-blue-600/30 border-blue-400/30 text-white rounded-tr-xs ml-auto'
+                            ? 'bg-lc-accent/25 border-lc-accent-text/30 text-white rounded-tr-xs ml-auto'
                             : 'bg-white/5 border-white/10 text-slate-100 rounded-tl-xs',
                         ].join(' ')}
                       >
@@ -780,7 +780,7 @@ export function LiveChatInbox({ tenantId, accessToken }: LiveChatInboxProps) {
                     </p>
                   )}
                   {canTakeOver && (
-                  <div className="flex items-center gap-2 bg-slate-900/50 border border-white/10 focus-within:border-cyan-500/50 rounded-xl px-3 py-3">
+                  <div className="flex items-center gap-2 bg-slate-900/50 border border-white/10 focus-within:border-lc-accent-text/50 rounded-xl px-3 py-3">
                     <input
                       type="text"
                       value={input}
@@ -792,14 +792,14 @@ export function LiveChatInbox({ tenantId, accessToken }: LiveChatInboxProps) {
                         }
                       }}
                       placeholder="Type a message…"
-                      className="flex-1 rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-xs text-white placeholder:text-zinc-500 outline-none transition-colors focus:border-cyan-500/60 focus:ring-2 focus:ring-cyan-500/20"
+                      className="flex-1 rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-xs text-white placeholder:text-zinc-500 outline-none transition-colors focus:border-lc-accent-text/60 focus:ring-2 focus:ring-lc-accent-text/20"
                     />
                     <button
                       type="button"
                       onClick={handleSend}
                       disabled={sending || !input.trim()}
                       aria-label="Send message"
-                      className="rounded-lg bg-cyan-500/90 p-2 text-white transition-colors hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-40 focus:outline-none focus:ring-2 focus:ring-cyan-500/50 focus:ring-offset-2 focus:ring-offset-black/40"
+                      className="rounded-lg bg-lc-accent p-2 text-lc-on-accent transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 focus:outline-none focus:ring-2 focus:ring-lc-accent-text/50 focus:ring-offset-2 focus:ring-offset-black/40"
                     >
                       <Send className="h-4 w-4" />
                     </button>

@@ -76,8 +76,8 @@ export default function InstallWidgetCard({ tenantId }: { tenantId: string }) {
   };
 
   return (
-    <section className="w-full rounded-2xl border border-white/10 bg-slate-950/15 p-5 backdrop-blur-md md:p-6">
-      <h2 className="font-agrandir text-sm font-semibold uppercase tracking-widest text-zinc-200">
+    <section className="lc-panel w-full rounded-2xl p-5 md:p-6">
+      <h2 className="font-lc-display text-sm font-semibold uppercase tracking-widest text-zinc-200">
         Install on your website
       </h2>
 
@@ -102,7 +102,7 @@ export default function InstallWidgetCard({ tenantId }: { tenantId: string }) {
           <p className="text-xs text-zinc-400">
             Paste this just before the closing &lt;/body&gt; tag on every page where the assistant should appear.
           </p>
-          <pre className="overflow-x-auto rounded-lg bg-black/50 p-3 text-xs text-cyan-200">
+          <pre className="overflow-x-auto rounded-lg bg-black/50 p-3 text-xs text-lc-accent-text">
             <code>{state.embedCode}</code>
           </pre>
           <button

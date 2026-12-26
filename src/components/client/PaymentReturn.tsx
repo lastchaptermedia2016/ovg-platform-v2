@@ -72,8 +72,8 @@ export default function PaymentReturn({ reference }: { reference: string }) {
   const message = MESSAGES[view];
   return (
     <main className="mx-auto flex w-full max-w-lg flex-col gap-4 px-4 py-16">
-      <section className="rounded-2xl border border-white/10 bg-slate-950/15 p-6 backdrop-blur-md">
-        <h1 className="font-agrandir text-lg font-semibold text-zinc-100">{message.title}</h1>
+      <section className="lc-panel rounded-2xl p-6">
+        <h1 className="font-lc-display text-lg font-semibold text-zinc-100">{message.title}</h1>
         <p className="mt-2 text-sm text-zinc-300">{message.body}</p>
         {detail && <p className="mt-2 text-xs text-zinc-400">{detail}</p>}
         {view !== 'checking' && (

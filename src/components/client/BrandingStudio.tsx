@@ -266,14 +266,14 @@ export function BrandingStudio({ onSave }: BrandingStudioProps) {
   }, []);
 
   return (
-    <div className="branding-studio w-full rounded-2xl border border-white/10 bg-slate-950/15 backdrop-blur-xl p-4 sm:p-6">
-      <h2 className="text-lg font-semibold text-white mb-6 font-agrandir">
+    <div className="lc-panel branding-studio w-full rounded-2xl p-4 sm:p-6">
+      <h2 className="text-lg font-semibold text-white mb-6 font-lc-display">
         Branding {draftConfig.brandName || "Studio"}
       </h2>
 
       <div className="space-y-5">
         <div>
-          <label className="block text-sm font-medium text-zinc-300 mb-2 font-agrandir">
+          <label className="block text-sm font-medium text-zinc-300 mb-2 font-lc-display">
             Primary Color
           </label>
           <div className="flex gap-3 items-center">
@@ -284,7 +284,7 @@ export function BrandingStudio({ onSave }: BrandingStudioProps) {
                 setDraftConfig({ ...draftConfig, primaryColor: e.target.value });
                 clearFeedback();
               }}
-              className="w-16 h-10 rounded-lg cursor-pointer border border-white/10 hover:border-cyan-500/50 transition-colors"
+              className="w-16 h-10 rounded-lg cursor-pointer border border-white/10 hover:border-lc-accent-text/50 transition-colors"
               aria-label="Primary color picker"
             />
             <input
@@ -295,7 +295,7 @@ export function BrandingStudio({ onSave }: BrandingStudioProps) {
                 clearFeedback();
               }}
               placeholder="#1A73E8"
-              className="flex-1 px-3 py-2 rounded-lg bg-slate-900 text-white border border-white/10 focus:border-cyan-500 outline-none transition-colors text-sm font-mono"
+              className="flex-1 px-3 py-2 rounded-lg bg-slate-900 text-white border border-white/10 focus:border-lc-accent-text outline-none transition-colors text-sm font-mono"
               aria-label="Primary color hex value"
             />
           </div>
@@ -303,7 +303,7 @@ export function BrandingStudio({ onSave }: BrandingStudioProps) {
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-zinc-300 mb-2 font-agrandir">
+          <label className="block text-sm font-medium text-zinc-300 mb-2 font-lc-display">
             Logo URL
           </label>
           <div className="flex gap-3 items-center">
@@ -315,7 +315,7 @@ export function BrandingStudio({ onSave }: BrandingStudioProps) {
                 setDraftConfig({ ...draftConfig, logoUrl: e.target.value });
                 clearFeedback();
               }}
-              className="flex-1 px-3 py-2 rounded-lg bg-slate-900 text-white border border-white/10 focus:border-cyan-500 outline-none transition-colors text-sm"
+              className="flex-1 px-3 py-2 rounded-lg bg-slate-900 text-white border border-white/10 focus:border-lc-accent-text outline-none transition-colors text-sm"
               aria-label="Logo URL"
             />
             <input
@@ -333,7 +333,7 @@ export function BrandingStudio({ onSave }: BrandingStudioProps) {
               type="button"
               onClick={() => logoInputRef.current?.click()}
               disabled={isUploading || !tenantId}
-              className="shrink-0 px-3 py-2 rounded-lg bg-slate-800 text-white border border-white/10 hover:border-cyan-500/50 transition-colors text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              className="shrink-0 px-3 py-2 rounded-lg bg-slate-800 text-white border border-white/10 hover:border-lc-accent-text/50 transition-colors text-sm disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isUploading ? 'Uploading…' : 'Upload'}
             </button>
@@ -344,7 +344,7 @@ export function BrandingStudio({ onSave }: BrandingStudioProps) {
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-zinc-300 mb-2 font-agrandir">
+          <label className="block text-sm font-medium text-zinc-300 mb-2 font-lc-display">
             Widget Title Text / Company Name
           </label>
           <input
@@ -355,7 +355,7 @@ export function BrandingStudio({ onSave }: BrandingStudioProps) {
               setDraftConfig({ ...draftConfig, brandName: e.target.value });
               clearFeedback();
             }}
-            className="w-full px-3 py-2 rounded-lg bg-slate-900 text-white border border-white/10 focus:border-cyan-500 outline-none transition-colors text-sm"
+            className="w-full px-3 py-2 rounded-lg bg-slate-900 text-white border border-white/10 focus:border-lc-accent-text outline-none transition-colors text-sm"
             aria-label="Widget title text or company name"
           />
           <p className="text-xs text-zinc-500 mt-1">
@@ -398,7 +398,7 @@ export function BrandingStudio({ onSave }: BrandingStudioProps) {
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-zinc-300 mb-2 font-agrandir">
+          <label className="block text-sm font-medium text-zinc-300 mb-2 font-lc-display">
             Widget Position
           </label>
           <select
@@ -410,7 +410,7 @@ export function BrandingStudio({ onSave }: BrandingStudioProps) {
               });
               clearFeedback();
             }}
-            className="w-full px-3 py-2 rounded-lg bg-slate-900 text-white border border-white/10 focus:border-cyan-500 outline-none transition-colors text-sm"
+            className="w-full px-3 py-2 rounded-lg bg-slate-900 text-white border border-white/10 focus:border-lc-accent-text outline-none transition-colors text-sm"
             aria-label="Widget position"
           >
             <option value="bottom-right">Bottom Right</option>
@@ -460,7 +460,7 @@ export function BrandingStudio({ onSave }: BrandingStudioProps) {
       <button
         onClick={handleSave}
         disabled={isLoading}
-        className="mt-6 w-full py-2.5 rounded-lg bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white font-semibold text-sm transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-cyan-500/10 hover:shadow-cyan-500/20 font-agrandir"
+        className="mt-6 w-full py-2.5 rounded-lg bg-lc-accent hover:opacity-90 text-lc-on-accent font-semibold text-sm transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-lc-accent/10 hover:shadow-lc-accent/20 font-lc-display"
         aria-busy={isLoading}
       >
         {isLoading ? 'Saving...' : 'Save Configuration'}

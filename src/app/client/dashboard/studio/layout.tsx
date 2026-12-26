@@ -156,13 +156,13 @@ function StudioShell({ pathname, children }: { pathname: string; children: React
       <div className="sticky top-0 z-20 -mx-4 md:-mx-8 px-4 md:px-8 pt-3 pb-4 mb-6 bg-black/40 backdrop-blur-xl border-b border-white/5">
         <BackButton />
         <div className="mt-3">
-          <p className="text-[10px] font-semibold uppercase tracking-widest text-cyan-400 font-agrandir">
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-lc-accent-text font-lc-display">
             Client Portal
           </p>
-          <h1 className="mt-1 text-xl font-semibold tracking-tight text-white font-agrandir">
+          <h1 className="mt-1 text-xl font-semibold tracking-tight text-white font-lc-display">
             Studio
           </h1>
-          <p className="mt-1 text-xs text-zinc-400 font-agrandir">
+          <p className="mt-1 text-xs text-zinc-400 font-lc-display">
             Configure your widget branding and AI persona.
           </p>
         </div>
@@ -197,10 +197,10 @@ function StudioShell({ pathname, children }: { pathname: string; children: React
                     <Icon className="h-4 w-4" />
                   </div>
                   <div>
-                    <span className="text-xs font-semibold text-white font-agrandir block">
+                    <span className="text-xs font-semibold text-white font-lc-display block">
                       {item.label}
                     </span>
-                    <span className="text-[10px] text-slate-300 font-medium font-agrandir">
+                    <span className="text-[10px] text-slate-300 font-medium font-lc-display">
                       {item.description}
                     </span>
                   </div>
