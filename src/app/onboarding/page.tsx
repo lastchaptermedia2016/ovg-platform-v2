@@ -3,7 +3,8 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { PLATFORM_BRAND } from '@/config/platform-brand';
 import SelfServeShell from '@/components/selfserve/SelfServeShell';
-import { countryFromLocale, countryOptions } from '@/lib/selfserve/countries';
+import { loadCheckoutCountries } from '@/lib/billing/checkout-countries';
+import { countryOptions, defaultSignupCountry } from '@/lib/selfserve/countries';
 import { loadSelfServeBrand } from '@/lib/selfserve/direct-brand';
 import { getOnboardingState } from '@/lib/selfserve/onboarding-state';
 import { parsePlanParam, withPlan } from '@/lib/selfserve/plan-param';
@@ -44,9 +45,18 @@ export default async function OnboardingPage({
     );
   }
 
-  const brand = await loadSelfServeBrand();
-  const acceptLanguage = (await headers()).get('accept-language') ?? '';
-  const firstLocale = acceptLanguage.split(',')[0]?.split(';')[0]?.trim() ?? '';
+  const [brand, checkoutCountries, requestHeaders] = await Promise.all([
+    loadSelfServeBrand(),
+    loadCheckoutCountries().catch((error: unknown) => {
+      // The form still works: the visitor chooses, and checkout is checked
+      // again by the server when they pay.
+      console.error('[onboarding] checkout countries could not be read', error instanceof Error ? error.message : error);
+      return [] as string[];
+    }),
+    headers(),
+  ]);
+  const countries = countryOptions(LIST_LOCALE);
+  const countryName = (code: string) => countries.find((c) => c.code === code)?.name ?? code;
 
   return (
     <SelfServeShell
@@ -55,8 +65,13 @@ export default async function OnboardingPage({
       intro="Tell us about your business. We'll create your assistant so you can try it in your console."
     >
       <OnboardingForm
-        countries={countryOptions(LIST_LOCALE)}
-        defaultCountry={countryFromLocale(firstLocale) ?? ''}
+        countries={countries}
+        defaultCountry={defaultSignupCountry({
+          // Set by Vercel from the visitor's connection; absent elsewhere.
+          ipCountry: requestHeaders.get('x-vercel-ip-country'),
+          checkoutCountries,
+        })}
+        checkoutCountryNames={checkoutCountries.map(countryName)}
       />
     </SelfServeShell>
   );

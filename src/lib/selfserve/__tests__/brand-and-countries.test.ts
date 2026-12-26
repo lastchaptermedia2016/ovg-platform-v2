@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: {} }));
 
 import { PLATFORM_BRAND, brandName } from '@/config/platform-brand';
-import { COUNTRY_CODES, countryFromLocale, countryOptions, isCountryCode } from '../countries';
+import { COUNTRY_CODES, countryHint, countryOptions, defaultSignupCountry, isCountryCode, normalizeCountry } from '../countries';
 import { platformSelfServeBrand, selfServeBrandFromReseller } from '../direct-brand';
 
 describe('self-serve brand', () => {
@@ -45,9 +45,33 @@ describe('countries', () => {
     expect(options.find((o) => o.code === 'ZA')?.name).toBe('South Africa');
   });
 
-  it('preselects only a country the locale names', () => {
-    expect(countryFromLocale('en-ZA')).toBe('ZA');
-    expect(countryFromLocale('en')).toBeNull();
-    expect(countryFromLocale('not a locale')).toBeNull();
+  it("preselects the visitor's connection country first", () => {
+    expect(defaultSignupCountry({ ipCountry: 'us', checkoutCountries: ['ZA'] })).toBe('US');
+    expect(defaultSignupCountry({ ipCountry: 'ZA', checkoutCountries: ['ZA'] })).toBe('ZA');
+  });
+
+  it('falls back to the first checkout country, never to the browser language', () => {
+    expect(defaultSignupCountry({ ipCountry: null, checkoutCountries: ['ZA'] })).toBe('ZA');
+    // Vercel sends XX (or nothing) when it cannot place the connection.
+    expect(defaultSignupCountry({ ipCountry: 'XX', checkoutCountries: ['za', 'NA'] })).toBe('ZA');
+    expect(defaultSignupCountry({ ipCountry: undefined, checkoutCountries: ['??', 'NA'] })).toBe('NA');
+  });
+
+  it('leaves the choice to the visitor when nothing is known', () => {
+    expect(defaultSignupCountry({ ipCountry: null, checkoutCountries: [] })).toBe('');
+  });
+
+  it('normalises only listed codes', () => {
+    expect(normalizeCountry(' za ')).toBe('ZA');
+    expect(normalizeCountry('XX')).toBeNull();
+    expect(normalizeCountry(null)).toBeNull();
+  });
+
+  it('says where card payments are open', () => {
+    expect(countryHint(['South Africa'])).toBe(
+      'This sets the currency your plan is billed in. Card payments are open in South Africa for now.',
+    );
+    expect(countryHint(['South Africa', 'Namibia'])).toContain('South Africa and Namibia');
+    expect(countryHint([])).toBe('This sets the currency your plan is billed in.');
   });
 });
