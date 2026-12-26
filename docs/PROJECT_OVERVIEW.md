@@ -752,11 +752,14 @@ versions.
 migrations actually apply) → `npm test` → `npm run build`. Because it runs
 `supabase db reset`, it will fail on the corrupted migration described in §4.8.
 
-**`.github/workflows/live-curl.yml`** — exercises the live deployment with `curl`.
-It deliberately **fails closed**: if `CI_GROQ_API_KEY` is absent it aborts rather than
-silently testing the local fallback, so the CHAT / BOOK / HELP scenarios always
-exercise the real LLM path. It also runs a CORS-preflight scenario and a BOOK-as-LEAD
-scenario that reads the inserted row back via `CI_SUPABASE_DB_URL`. Migration `012`
+**`.github/workflows/live-curl.yml`** — on each push to `main`, boots the app against a
+local Supabase stack and exercises it with `curl`. It **fails closed**: if
+`CI_GROQ_API_KEY` is absent it aborts rather than testing without the real model. It checks
+that the console assistant (`/api/client/process-command`) refuses signed-out callers and
+other origins (401, no CORS headers), then drives the public widget
+(`/api/widget/chat/process`, served in a same-origin iframe) as an anonymous visitor: a real
+LLM chat turn and its follow-up on the server-issued thread, a BOOK-as-LEAD turn whose
+`tenant_appointments` row is read back, and the per-IP limit (15 a minute, 429 on the 16th). Migration `012`
 (booking schema) is intentionally never applied in this workflow.
 
 ### 6.5 Git Workflow Constraints
