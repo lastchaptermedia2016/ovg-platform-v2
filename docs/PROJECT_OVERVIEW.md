@@ -207,7 +207,8 @@ auth posture each generally follows (the two-step perimeter is `getAuthenticated
 
 | Group | Base | Purpose | Typical auth |
 |---|---|---|---|
-| Public / Widget | `/api/widget`, `/api/client/process-command`, `/api/client/stt` | Anonymous embed, chat, voice command routing | Anonymous-tolerant; rate-limited; restricted anon allowlist on command execution |
+| Public / Widget | `/api/widget`, `/api/client/stt` | Anonymous embed, chat, voice | Anonymous-tolerant; rate-limited |
+| Client console assistant | `/api/client/process-command` | Console assistant and Studio test chat | `gateSignedInAiRoute` (session, per-user limit) + `user_can_access_tenant`; test chat restricted to the public allowlist, writes nothing, metered like a widget turn |
 | Client AI | `/api/ai/*` | Voice-driven client creation, branding sync, STT/TTS, response generation | Authenticated; `user_resellers` membership enforced. Console-only model routes (`generate-response`, `extract-client-info`, `sync-brand`, `apply-vibe`, `voice-design`, `automotive`) pass `gateSignedInAiRoute` (session required, per-user limit) |
 | Reseller | `/api/reseller/*`, `/api/resellers/*` | Tenant provisioning, signals, tenant knowledge, branding, assets | Authenticated + slug ownership |
 | Tenant config | `/api/tenants/*` | Config, pricing, AI engine, integration suite updates | Authenticated + `validateTenantOwnership` |
@@ -813,7 +814,7 @@ both describe the original `branding_bag` + `version_stamp` atomic-commit design
 | What actions can the Zeeder surface execute? | `src/lib/zeeder/action-registry.ts` |
 | What commands exist, and in which scope? | `src/lib/audit/command-types.ts` + `feature-registry.ts` |
 | How does a command reach the database? | `src/lib/audit/command-dispatcher.ts` |
-| What can anonymous visitors do? | `src/app/api/client/process-command/route.ts` (anon allowlist + dual-key rate limit) |
+| What can anonymous visitors do? | `src/app/api/widget/chat/process/route.ts` (public widget route) |
 | What does a visitor's widget expose publicly? | `get_public_widget_config` RPC (`20260718000002`) |
 | How is branding committed atomically? | `sync_reseller_branding` RPC (`20260717`, `20260727`) |
 | How does live takeover work? | `src/lib/chat/mute-state.ts` + `/api/widget/chat/resume` |

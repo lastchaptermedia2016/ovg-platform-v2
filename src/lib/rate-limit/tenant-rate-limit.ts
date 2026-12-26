@@ -50,7 +50,9 @@ export type RateLimitScope =
   | 'ai-sync-brand'
   | 'ai-apply-vibe'
   | 'ai-voice-design'
-  | 'ai-automotive';
+  | 'ai-automotive'
+  // The client console's assistant and the Studio test chat (/api/client/process-command).
+  | 'client-command';
 
 export interface RateLimitResult {
   limited: boolean;

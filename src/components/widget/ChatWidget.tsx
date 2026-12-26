@@ -229,6 +229,10 @@ const ChatWidget = ({
   const lastServerSinceRef = useRef<string>('');
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const isSendingRef = useRef(false);
+  // Studio test chat: the thread the server counts this test chat's turns
+  // in (issued on the first test message, cleared when it says to start a
+  // new one).
+  const testThreadIdRef = useRef<string | null>(null);
   const lastSubmitRef = useRef<{ text: string; time: number } | null>(null);
   const optimisticIdsRef = useRef<Set<string>>(new Set());
   const fetchedRef = useRef(false);
@@ -729,13 +733,16 @@ const ChatWidget = ({
         // Non-persistent: messages stay in component state only (never
         // localStorage), and the request is tagged testMode so the route skips
         // any conversation/message log writes. Live draft overrides let the AI
-        // answer with the current, unsaved brand/vibe.
+        // answer with the current, unsaved brand/vibe. The route counts each
+        // test turn against the account like a visitor turn on the live
+        // widget. Without a tenantId it uses the tenant the console has open.
         const response = await fetch("/api/client/process-command", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             text: userInputText,
-            tenantId,
+            ...(tenantId ? { tenantId } : {}),
+            testThreadId: testThreadIdRef.current,
             testMode: true,
             draftBrandName: liveDraft?.brandName,
             draftVibe: liveDraft?.systemPrompt,
@@ -748,24 +755,23 @@ const ChatWidget = ({
           }),
         });
 
-        if (!response.ok) {
-          const errorData = await response.json().catch(() => null);
+        const data = await response.json().catch(() => null);
+        if (data && 'testThreadId' in data) {
+          testThreadIdRef.current = typeof data.testThreadId === 'string' ? data.testThreadId : null;
+        }
+
+        if (!response.ok && !data?.summary) {
           console.error('[ChatWidget-Preview] Request failed:', {
             status: response.status,
             statusText: response.statusText,
-            errorData,
-            requestBody: { 
-              text: userInputText, 
-              tenantId,
-              testMode: true,
-              context: { surface: 'chat-widget-embed', clientMemories },
-            },
+            errorData: data,
           });
           throw new Error(`Process failed: ${response.status}`);
         }
 
-        const data = await response.json();
-        const aiText = data.response || data.summary || "I'm here to help.";
+        // A refused test turn (no conversations left, chat limit) comes back
+        // with a summary that says why; it shows in the test chat like a reply.
+        const aiText = data?.response || data?.summary || "I'm here to help.";
 
         const aiMsg: WidgetMessage = {
           id: (Date.now() + 1).toString(),

@@ -25,7 +25,15 @@ const PackOptionSchema = z.object({
   validityDays: z.number(),
 });
 
-const StateSchema = z.object({
+const ViewerSchema = z.object({
+  /** 'member' of the billing account, or reseller 'staff' looking in. */
+  viewer: z.enum(['member', 'staff']),
+  /** The reseller the tenant buys from (resellers.name), if known. */
+  providerName: z.string().nullable(),
+});
+
+const PlanStateSchema = ViewerSchema.extend({
+  view: z.literal('plan'),
   status: z.string(),
   managed: z.boolean(),
   isOwner: z.boolean(),
@@ -58,9 +66,15 @@ const StateSchema = z.object({
   packs: z.array(PackOptionSchema),
 });
 
+/** A reseller looks after this plan (a managed account, or no account yet). */
+const ManagedStateSchema = ViewerSchema.extend({ view: z.literal('managed') });
+
+const StateSchema = z.discriminatedUnion('view', [PlanStateSchema, ManagedStateSchema]);
+
 export type BillingPlanOption = z.infer<typeof PlanOptionSchema>;
 export type BillingPackOption = z.infer<typeof PackOptionSchema>;
-export type BillingStateView = z.infer<typeof StateSchema>;
+export type BillingStateView = z.infer<typeof PlanStateSchema>;
+export type BillingCardState = z.infer<typeof StateSchema>;
 
 export class BillingApiError extends Error {
   constructor(message: string, readonly status: number) {
@@ -89,7 +103,7 @@ async function read<T>(res: Response, schema: z.ZodType<T>): Promise<T> {
   return parsed.data;
 }
 
-export async function getBillingState(tenantId: string): Promise<BillingStateView> {
+export async function getBillingState(tenantId: string): Promise<BillingCardState> {
   const res = await fetch(`/api/billing/state?tenantId=${encodeURIComponent(tenantId)}`, {
     headers: await authHeaders(),
     cache: 'no-store',

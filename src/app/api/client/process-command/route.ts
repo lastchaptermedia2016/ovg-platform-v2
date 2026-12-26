@@ -13,15 +13,29 @@
  * @remarks
  * This module is intentionally **zero-dependency** with respect to the
  * reseller domain.
+ *
+ * Access: signed-in users only (gateSignedInAiRoute). The command runs
+ * against a tenant the user can reach: one they name, when they are a member
+ * of its billing account or staff of its reseller, else the tenant the client
+ * console has open for them. The public widget uses /api/widget/chat/process.
+ *
+ * The Studio's test chat of the widget (context.surface 'chat-widget-embed')
+ * answers as the live widget would, saves nothing, and counts each turn
+ * against the account's conversations exactly like a visitor turn on the live
+ * widget (widget_begin_turn before anything answers, record_usage after a
+ * served reply, the turn's model cost in usage_cost_log).
  */
 
 import Groq from 'groq-sdk';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
-import { getAuthenticatedUser, createAuthClient } from '@/lib/auth/server';
+import { createAuthClient } from '@/lib/auth/server';
+import { getTenantBySlug } from '@/core/tenant/db';
+import { clientIp, gateSignedInAiRoute } from '@/lib/security/ai-route-gate';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { getTenantId } from '@/core/tenant/tenant';
-import { isAnonRateLimited } from '@/lib/rate-limit/tenant-rate-limit';
+import { userCanAccessTenant } from '@/lib/auth/tenant-access';
+import { beginWidgetTurn, logUsageCost, recordUsage, type WidgetTurn } from '@/lib/billing/usage';
+import { scheduleUsageAlert } from '@/lib/billing/usage-alerts';
 import { buildBookingCapture } from '@/lib/booking/booking-capture';
 import { upsertAppointmentLead } from '@/lib/booking/lead-dedup';
 import { z } from 'zod';
@@ -51,29 +65,6 @@ import { executeIntegrationTool } from '@/lib/ai/tools/integration-executors';
 import { lookupDefinition, buildDefinitionResponse } from '@/lib/ai/definition-knowledge-base';
 import { assistantName } from '@/config/platform-brand';
 
-// ──────────────────────────── CORS ─────────────────────────────────────────
-// Public, unauthenticated widget endpoint called from arbitrary third-party
-// embed domains. Access-Control-Allow-Origin: '*' is a DELIBERATE, documented
-// choice: the product must work on any client domain and a tenantId is already
-// public by design. CORS is therefore NOT a security boundary here — rate
-// limiting (see isAnonRateLimited) is the real abuse boundary. Do not assume
-// '*' is safe by default elsewhere; it is scoped to this anon route on purpose.
-const CORS_HEADERS: Record<string, string> = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
-};
-
-function corsJson(body: ClientCommandResponse, status = 200): NextResponse<ClientCommandResponse> {
-  return NextResponse.json(body, { status, headers: CORS_HEADERS });
-}
-
-function clientIp(req: NextRequest): string {
-  const fwd = req.headers.get('x-forwarded-for');
-  if (fwd) return fwd.split(',')[0]?.trim() || 'unknown';
-  return req.headers.get('x-real-ip') ?? 'unknown';
-}
-
 // ──────────────────────────── Types & Schemas ───────────────────────────
 
 /**
@@ -95,7 +86,16 @@ export interface ClientCommandResponse {
   summary: string;
   /** Human-readable error message if `success` is false. */
   error?: string;
+  /**
+   * Studio test chat only: the thread the server counts this test chat's
+   * turns in. The test chat sends it back on its next message; null means
+   * the next message starts a new test chat.
+   */
+  testThreadId?: string | null;
 }
+
+/** The model behind the console assistant and the Studio's test chat. */
+const CLIENT_COMMAND_MODEL = 'openai/gpt-oss-20b';
 
 const CommandRequestSchema = z.object({
   text: z.string().min(1).max(2000),
@@ -108,7 +108,8 @@ const CommandRequestSchema = z.object({
   draftBrandName: z.string().optional(),
   draftVibe: z.string().optional(),
   draftPersona: z.string().optional(),
-  conversationId: z.string().optional(),
+  /** Studio test chat: the thread id the previous test turn returned. */
+  testThreadId: z.string().max(64).nullish(),
   context: z
     .object({
       clientProfileId: z.string().optional(),
@@ -572,8 +573,8 @@ function hasBookingVerb(text: string): boolean {
  * own config, mutated only by themselves) — but NEVER integration functionCalls
  * (those are gated separately for anon below).
  */
-function allowedActions(isAnon: boolean): Set<string> {
-  return isAnon
+function allowedActions(publicSurface: boolean): Set<string> {
+  return publicSurface
     ? new Set(['CLIENT_NOP', 'SYSTEM_HELP', 'SYSTEM_BOOKING_CAPTURE', 'SYSTEM_EXPLAIN'])
     : new Set([
         'CLIENT_NOP',
@@ -666,29 +667,28 @@ function parseIntent(text: string): ZeederActionId | null {
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest): Promise<NextResponse<ClientCommandResponse>> {
-  // ── Session resolution (server-authoritative) ───────────────────────
-  // Authenticated callers resolve the tenant from their session. Anonymous
-  // embed visitors (no session) resolve the tenant from the client-supplied
-  // tenantId via supabaseAdmin — a lookup key only, never an identity.
-  const { userId } = await getAuthenticatedUser();
-  let isAnon = !userId;
+  // ── Sign-in (server-authoritative) ──────────────────────────────────
+  // A console route: only a signed-in user may call it, and each user is
+  // limited like every other console route that reaches the model. The
+  // public widget talks to /api/widget/chat/process instead.
+  const gate = await gateSignedInAiRoute('client-command');
+  if (!gate.ok) {
+    return NextResponse.json(
+      failure(
+        gate.status === 401 ? 'Please sign in to use the assistant.' : 'Too many requests, please slow down.',
+        gate.error,
+      ),
+      { status: gate.status },
+    );
+  }
+  const userId = gate.userId;
 
   // ── Parse & Validate (Zod gates malformed bodies) ───────────────────
   let raw: unknown;
   try {
     raw = await request.json();
   } catch {
-    return corsJson(
-      {
-        success: false,
-        actionType: 'CLIENT_NOP',
-        targetIds: [],
-        payload: {},
-        summary: 'Invalid request body.',
-        error: 'Malformed JSON.',
-      },
-      400,
-    );
+    return NextResponse.json(failure('Invalid request body.', 'Malformed JSON.'), { status: 400 });
   }
 
   let parsed: z.infer<typeof CommandRequestSchema>;
@@ -706,140 +706,245 @@ export async function POST(request: NextRequest): Promise<NextResponse<ClientCom
         error: err,
       });
     }
-    return corsJson(
-      {
-        success: false,
-        actionType: 'CLIENT_NOP',
-        targetIds: [],
-        payload: {},
-        summary: 'Invalid request parameters.',
-        error: message,
-      },
-      400,
-    );
+    return NextResponse.json(failure('Invalid request parameters.', message), { status: 400 });
   }
 
+  // The Studio's test chat of the widget. It answers as the live widget
+  // would (public surface: no console tools, no tenant changes), it is
+  // always a test (nothing is saved and no lead is written), and each test
+  // turn counts against the account like a visitor turn on the live widget.
+  const publicSurface = parsed.context?.surface === 'chat-widget-embed';
+  const testMode = publicSurface || parsed.testMode === true || parsed.isTestDrive === true;
+
+  // ── Tenant (the user must be able to reach it) ──────────────────────
+  const supabase = await createAuthClient();
+  const tenant = await resolveCommandTenant(supabase, userId, parsed.tenantId);
+  if (!tenant.ok) {
+    return NextResponse.json(failure(tenant.summary, tenant.error), { status: tenant.status });
+  }
+  const tenantId = tenant.tenantId;
+
+  // ── Studio test chat: count the turn before anything answers ────────
+  let testTurn: TestTurnMeter | null = null;
+  if (publicSurface) {
+    let turn: WidgetTurn;
+    try {
+      turn = await beginWidgetTurn(tenantId, parsed.testThreadId ?? null, clientIp(request));
+    } catch (err) {
+      console.error('[process-command] test chat turn not started:', err instanceof Error ? err.message : err);
+      return NextResponse.json(
+        failure('The test chat is unavailable right now. Please try again shortly.', 'Usage unavailable'),
+        { status: 503 },
+      );
+    }
+    if (!turn.ok) {
+      return NextResponse.json(testTurnRefusal(turn), { status: turn.mode === 'thread_limit' ? 429 : 200 });
+    }
+    testTurn = { turn, tenantId, served: true };
+  }
+
+  const response = await answerCommand({ parsed, userId, tenantId, supabase, publicSurface, testMode, testTurn });
+  if (!testTurn) return response;
+  return finishTestTurn(response, testTurn, request.nextUrl.origin);
+}
+
+// ──────────────────────────── Access & Metering ──────────────────────────
+
+function failure(summary: string, error: string): ClientCommandResponse {
+  return { success: false, actionType: 'CLIENT_NOP', targetIds: [], payload: {}, summary, error };
+}
+
+type CommandTenant =
+  | { ok: true; tenantId: string }
+  | { ok: false; status: 403 | 404; summary: string; error: string };
+
+/**
+ * The tenant a command runs against.
+ *
+ * A caller that names a tenant (the reseller console's Studio names the
+ * client it is editing) gets it only when the database says the user can
+ * reach it: a member of the tenant's billing account, or staff of its
+ * reseller (public.user_can_access_tenant). Otherwise the tenant is the one
+ * the client console has open for the user (public.resolve_client_tenant).
+ */
+async function resolveCommandTenant(
+  supabase: SupabaseClient,
+  userId: string,
+  requested: string | undefined,
+): Promise<CommandTenant> {
+  const key = requested?.trim();
+  if (key) {
+    const tenant = await getTenantBySlug(key, supabaseAdmin);
+    if (!tenant) {
+      return { ok: false, status: 404, summary: "I couldn't find that client.", error: 'Unknown tenant' };
+    }
+    if (!(await userCanAccessTenant(userId, tenant.id))) {
+      return {
+        ok: false,
+        status: 403,
+        summary: "You don't have access to this client.",
+        error: 'You do not have access to this tenant',
+      };
+    }
+    return { ok: true, tenantId: tenant.id };
+  }
+
+  const { data } = await resolveClientTenant(supabase);
+  if (!data) {
+    return {
+      ok: false,
+      status: 404,
+      summary: 'There is no client account open for you yet.',
+      error: 'No tenant for this user',
+    };
+  }
+  return { ok: true, tenantId: data };
+}
+
+type ChatTurn = Extract<WidgetTurn, { ok: true }>;
+type RefusedTurn = Extract<WidgetTurn, { ok: false }>;
+
+/** A Studio test chat turn, counted like a visitor turn on the live widget. */
+interface TestTurnMeter {
+  turn: ChatTurn;
+  tenantId: string;
+  /**
+   * False when the reply is the assistant's stand-in after the model could
+   * not answer; such a turn is not counted as a conversation.
+   */
+  served: boolean;
+}
+
+/** What the test chat says when the live widget would not have chatted. */
+function testTurnRefusal(turn: RefusedTurn): ClientCommandResponse {
+  switch (turn.mode) {
+    case 'lead_form':
+      return {
+        ...failure(
+          'This account has used all its conversations for this period, so the live widget is showing visitors the contact form instead of chatting.',
+          'No conversations left',
+        ),
+        testThreadId: turn.threadId,
+      };
+    case 'thread_cap':
+      // The live widget stops a chat at its turn limit; the next test
+      // message starts a new test chat.
+      return {
+        ...failure(
+          'This test chat reached its message limit. Your next message starts a new test chat.',
+          'Chat turn limit reached',
+        ),
+        testThreadId: null,
+      };
+    case 'thread_limit':
+      return {
+        ...failure(
+          "You've started the most test chats allowed for today. Please try again tomorrow.",
+          'Daily chat limit reached',
+        ),
+        testThreadId: null,
+      };
+  }
+}
+
+/** Logs what a test turn cost to serve, like the live widget does. */
+async function logTestTurnCost(meter: TestTurnMeter, completion: Groq.Chat.ChatCompletion): Promise<void> {
+  const usage = completion.usage;
+  try {
+    await logUsageCost({
+      account_id: meter.turn.accountId,
+      tenant_id: meter.tenantId,
+      conversation_id: meter.turn.threadId,
+      turn_index: meter.turn.turnIndex,
+      model: completion.model || CLIENT_COMMAND_MODEL,
+      prompt_tokens: usage?.prompt_tokens ?? null,
+      cached_tokens: usage?.prompt_tokens_details?.cached_tokens ?? null,
+      completion_tokens: usage?.completion_tokens ?? null,
+      reasoning_tokens: usage?.completion_tokens_details?.reasoning_tokens ?? null,
+      tts_characters: null,
+      stt_seconds: null,
+    });
+  } catch (err) {
+    console.error('[process-command] test turn cost not logged:', err instanceof Error ? err.message : err);
+  }
+}
+
+/**
+ * Counts a served test turn as a conversation (the same record_usage call
+ * the live widget makes, with the 80% and 100% usage emails), and hands the
+ * test chat its thread id for the next turn.
+ */
+async function finishTestTurn(
+  response: NextResponse<ClientCommandResponse>,
+  meter: TestTurnMeter,
+  appOrigin: string,
+): Promise<NextResponse<ClientCommandResponse>> {
+  let body: ClientCommandResponse;
+  try {
+    body = (await response.clone().json()) as ClientCommandResponse;
+  } catch {
+    return response;
+  }
+
+  if (response.ok && body.success !== false && meter.served && meter.turn.accountId) {
+    try {
+      const result = await recordUsage({
+        accountId: meter.turn.accountId,
+        tenantId: meter.tenantId,
+        metric: 'conversation',
+        quantity: 1,
+        conversationKey: meter.turn.conversationKey,
+      });
+      if (result.alert) {
+        scheduleUsageAlert({ accountId: meter.turn.accountId, metric: 'conversation', alert: result.alert, appOrigin });
+      }
+    } catch (err) {
+      console.error('[process-command] test turn usage not recorded:', err instanceof Error ? err.message : err);
+    }
+  }
+
+  return NextResponse.json({ ...body, testThreadId: meter.turn.threadId }, { status: response.status });
+}
+
+// ──────────────────────────── Command Handling ───────────────────────────
+
+interface CommandContext {
+  parsed: z.infer<typeof CommandRequestSchema>;
+  userId: string;
+  tenantId: string;
+  supabase: SupabaseClient;
+  publicSurface: boolean;
+  testMode: boolean;
+  testTurn: TestTurnMeter | null;
+}
+
+async function answerCommand(ctx: CommandContext): Promise<NextResponse<ClientCommandResponse>> {
+  const { parsed, userId, tenantId, supabase, publicSurface, testMode, testTurn } = ctx;
   const {
     text,
     actionId: rawActionId,
     payload: payloadOverrides,
     currentPath,
-    tenantId: suppliedTenantId,
     draftBrandName,
     draftVibe,
     draftPersona,
-    conversationId,
   } = parsed;
-
-  const isWidgetSurface = parsed.context?.surface === 'chat-widget-embed';
-  if (isWidgetSurface) {
-    isAnon = true;
-  }
-
-  // ── Tenant resolution ───────────────────────────────────────────────
-  let resolvedTenantId: string | null = null;
-  const supabase = await createAuthClient();
-
-  if (!isAnon) {
-    const { data } = await resolveClientTenant(supabase);
-    resolvedTenantId = data;
-  } else {
-    const key = getTenantId(suppliedTenantId);
-    if (!key || key === 'demo') {
-      return corsJson(
-        {
-          success: false,
-          actionType: 'CLIENT_NOP',
-          targetIds: [],
-          payload: {},
-          summary: 'Missing tenant',
-          error: 'Missing tenant',
-        },
-        400,
-      );
-    }
-    // text tenant_id -> internal id (bypasses RLS via admin client)
-    const byTenantId = await supabaseAdmin
-      .from('tenants')
-      .select('id')
-      .eq('tenant_id', key)
-      .maybeSingle();
-    if (byTenantId.error) console.warn('[process-command] tenant lookup error:', byTenantId.error.message);
-    const found = byTenantId.data ?? (await supabaseAdmin.from('tenants').select('id').eq('id', key).maybeSingle()).data;
-    resolvedTenantId = (found?.id as string | undefined) ?? null;
-    if (!resolvedTenantId) {
-      return corsJson(
-        {
-          success: false,
-          actionType: 'CLIENT_NOP',
-          targetIds: [],
-          payload: {},
-          summary: 'Unknown tenant',
-          error: 'Unknown tenant',
-        },
-        404,
-      );
-    }
-
-    // ── Anonymous abuse protection (the real security boundary; see CORS note) ──
-    // Dual-key Supabase limiter: per-IP burst + global tenant volume. Runs AFTER
-    // tenant resolution but BEFORE any LLM/TTS spend.
-    const limit = await isAnonRateLimited(resolvedTenantId, clientIp(request));
-    if (limit.limited) {
-      return corsJson(
-        {
-          success: false,
-          actionType: 'CLIENT_NOP',
-          targetIds: [],
-          payload: {},
-          summary: 'Too many requests, please slow down.',
-          error: 'Rate limited',
-        },
-        429,
-      );
-    }
-  }
-
-  const tenantId = resolvedTenantId;
-  const testMode = parsed.testMode === true || parsed.isTestDrive === true;
 
   const previewDraft: PreviewDraft = {};
   if (draftBrandName) previewDraft.brandName = draftBrandName;
   if (draftVibe) previewDraft.vibe = draftVibe;
   if (draftPersona) previewDraft.persona = draftPersona;
 
-  if (conversationId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(conversationId)) {
-    const tenantIdForMute = resolvedTenantId ?? suppliedTenantId;
-    const { data: muteRow } = await supabaseAdmin
-      .from('conversation_mute_state')
-      .select('is_ai_muted, scheduled_reenable_at')
-      .eq('conversation_id', conversationId)
-      .eq('tenant_id', tenantIdForMute)
-      .maybeSingle();
-
-    const isMuted = muteRow?.is_ai_muted && (!muteRow.scheduled_reenable_at || new Date(muteRow.scheduled_reenable_at) > new Date());
-    if (isMuted) {
-      return corsJson({
-        success: true,
-        actionType: 'CLIENT_NOP',
-        targetIds: [],
-        payload: {},
-        summary: 'A human agent is currently handling this conversation.',
-      });
-    }
-  }
-
-  // Anonymous callers persist nothing to chat_messages / platform_actions
-  // (no session => no userId, and we must not mutate tenant config). Only an
-  // explicit booking capture writes a lead row (see SYSTEM_BOOKING_CAPTURE).
+  // Tests and the Studio's test chat persist nothing to chat_messages /
+  // platform_actions, and the public surface never mutates tenant config.
   async function tryPersistCommand(
     response: ClientCommandResponse,
     actionType: string,
     payload: Record<string, unknown>,
   ): Promise<void> {
-    if (testMode || isAnon) return;
+    if (testMode || publicSurface) return;
     try {
-      await persistChatMessage(supabase, tenantId, userId!, text, {
+      await persistChatMessage(supabase, tenantId, userId, text, {
         actionType: response.actionType,
         summary: response.summary,
       });
@@ -847,7 +952,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ClientCom
         await logPlatformAction({
           supabase,
           tenantId,
-          userId: userId!,
+          userId,
           actionId: actionType,
           params: payload,
           result: response.payload,
@@ -885,7 +990,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ClientCom
   // ── Persona-page navigation → deterministic Studio navigation ─────────
   // BLOCKED for anonymous visitors: this resolves to SYSTEM_UPDATE_BRANDING,
   // a tenant-config mutation no public embed caller may trigger.
-  if (!isAnon && CLIENT_PERSONA_NAV_INTENT_REGEX.test(text.trim())) {
+  if (!publicSurface && CLIENT_PERSONA_NAV_INTENT_REGEX.test(text.trim())) {
     // The Persona viewport is a distinct route on the unified Studio dashboard
     // (/client/dashboard/studio/persona). Rather than asking the user to click
     // the tab manually, always navigate them there by returning the navigation
@@ -906,7 +1011,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ClientCom
 
   // ── Persona intent without a target mode → screen-aware clarification ──
   // BLOCKED for anonymous visitors (resolves to branding/persona mutation).
-  if (!isAnon && hasPersonaModeIntent(text)) {
+  if (!publicSurface && hasPersonaModeIntent(text)) {
     const onStudio = currentPath === '/client/dashboard/studio/branding';
     if (onStudio) {
       const data: ClientCommandResponse = {
@@ -939,7 +1044,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ClientCom
   // identity reply without any LLM round-trip. Anonymous visitors hear the
   // host business name; signed-in clients hear the assistant's own name.
   if (CLIENT_IDENTITY_INTENT_REGEX.test(text.trim())) {
-    if (isAnon) {
+    if (publicSurface) {
       const { data: tenantNameRow } = await supabaseAdmin
         .from('tenants')
         .select('name')
@@ -973,7 +1078,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ClientCom
   // Matches cancellation phrases so they never fall through to the LLM as
   // unhandled conversational noise.
   if (CLIENT_DISARM_INTENT_REGEX.test(text.trim())) {
-    if (isAnon) {
+    if (publicSurface) {
       const { data: tenantNameRow } = await supabaseAdmin
         .from('tenants')
         .select('name')
@@ -1016,7 +1121,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ClientCom
   // normal pipeline so the user just gets a regular conversational reply.
   const pendingNavOffer = parsed.context?.pendingNav;
   if (
-    !isAnon &&
+    !publicSurface &&
     pendingNavOffer &&
     CLIENT_AFFIRM_INTENT_REGEX.test(text.trim()) &&
     Date.now() < pendingNavOffer.expiresAt
@@ -1050,7 +1155,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ClientCom
   // here and carries BOTH `tab` and a real `href`, so the client hook never
   // has to guess and can never fall back to Branding for a Knowledge or
   // Integrations request.
-  if (!isAnon && hasNavigationIntent(text.trim()) && !CLIENT_HOWTO_INTENT_REGEX.test(text.trim())) {
+  if (!publicSurface && hasNavigationIntent(text.trim()) && !CLIENT_HOWTO_INTENT_REGEX.test(text.trim())) {
     // A dashboard alias ("take me back to the dashboard", "show my home page")
     // resolves to a REAL route but carries NO Studio tab, so the old
     // `resolveClientStudioTab(...)`-only check bailed out here and let the
@@ -1089,7 +1194,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ClientCom
   // "show me how many appointments I have" matches the /\bshow\b/ nav verb
   // and NAVIGATES instead of counting. Count phrasings must win.
   if (
-    !isAnon &&
+    !publicSurface &&
     hasNavigationIntent(text.trim()) &&
     hasAppointmentTarget(text.trim()) &&
     !hasBookingVerb(text.trim()) &&
@@ -1114,7 +1219,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ClientCom
   // to review, the response carries an expiring offer token (pendingNav) so a
   // follow-up "yes please" resolves to SYSTEM_NAVIGATE on the next turn.
   // Blocked for anonymous visitors (no session => no tenant-scoped read).
-  if (!isAnon && CLIENT_APPOINTMENT_QUERY_INTENT_REGEX.test(text.trim())) {
+  if (!publicSurface && CLIENT_APPOINTMENT_QUERY_INTENT_REGEX.test(text.trim())) {
     const counts = await countAppointmentStatuses(tenantId);
     const data: ClientCommandResponse = {
       success: true,
@@ -1144,7 +1249,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<ClientCom
       tenantId,
       userId,
       testMode,
-      isAnon,
+      publicSurface,
+      testTurn,
       bookingIntent: true,
       clientMemories: parsed.context?.clientMemories,
     });
@@ -1165,7 +1271,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<ClientCom
         payload: { term: matched.title },
         summary: buildDefinitionResponse(matched),
       };
-      const response = corsJson(data);
+      const response = NextResponse.json(data);
       await tryPersistCommand(data, 'SYSTEM_EXPLAIN', data.payload);
       return response;
     }
@@ -1175,7 +1281,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<ClientCom
       tenantId,
       userId,
       testMode,
-      isAnon,
+      publicSurface,
+      testTurn,
       bookingIntent: false,
       definitionQuery: true,
       clientMemories: parsed.context?.clientMemories,
@@ -1195,7 +1302,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<ClientCom
       tenantId,
       userId,
       testMode,
-      isAnon,
+      publicSurface,
+      testTurn,
       bookingIntent: false,
       clientMemories: parsed.context?.clientMemories,
     });
@@ -1210,14 +1318,14 @@ export async function POST(request: NextRequest): Promise<NextResponse<ClientCom
     // the host business name. We do NOT surface the Studio capability list /
     // brandingCapabilities — those are internal platform detail not meant for
     // a public embed. Authenticated clients keep the full capability listing.
-    if (isAnon) {
+    if (publicSurface) {
       const { data: tenantNameRow } = await supabaseAdmin
         .from('tenants')
         .select('name')
         .eq('id', tenantId)
         .maybeSingle();
       const businessName = tenantNameRow?.name?.trim() || 'our';
-      return corsJson({
+      return NextResponse.json({
         success: true,
         actionType: 'SYSTEM_HELP',
         targetIds: [],
@@ -1254,7 +1362,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<ClientCom
       tenantId,
       userId,
       testMode,
-      isAnon,
+      publicSurface,
+      testTurn,
       bookingIntent: false,
       clientMemories: parsed.context?.clientMemories,
     });
@@ -1277,14 +1386,14 @@ export async function POST(request: NextRequest): Promise<NextResponse<ClientCom
   // BLOCK for anonymous visitors: the only Tier-1 system actions are branding
   // mutations and telemetry reads — neither may be triggered by a public embed.
   // Personalize the degradation response with the host business name.
-  if (isAnon && (systemType === 'SYSTEM_UPDATE_BRANDING' || systemType === 'SYSTEM_UPDATE_PERSONA' || systemType === 'SYSTEM_MANAGE_MEMORY' || systemType === 'SYSTEM_PUBLISH_DRAFT' || systemType === 'SYSTEM_TELEMETRY')) {
+  if (publicSurface && (systemType === 'SYSTEM_UPDATE_BRANDING' || systemType === 'SYSTEM_UPDATE_PERSONA' || systemType === 'SYSTEM_MANAGE_MEMORY' || systemType === 'SYSTEM_PUBLISH_DRAFT' || systemType === 'SYSTEM_TELEMETRY')) {
     const { data: tenantNameRow } = await supabaseAdmin
       .from('tenants')
       .select('name')
       .eq('id', tenantId)
       .maybeSingle();
     const businessName = tenantNameRow?.name?.trim() || 'us';
-    return corsJson({
+    return NextResponse.json({
       success: true,
       actionType: 'CLIENT_NOP',
       targetIds: [],
@@ -1375,7 +1484,9 @@ interface PersistContext {
   tenantId: string | null;
   userId: string | null;
   testMode: boolean;
-  isAnon: boolean;
+  publicSurface: boolean;
+  /** Studio test chat: the turn this reply is counted in. */
+  testTurn?: TestTurnMeter | null;
   bookingIntent?: boolean;
   definitionQuery?: boolean;
 }
@@ -1386,7 +1497,11 @@ async function runSemanticFallback(
   previewDraft: PreviewDraft = {},
   persistCtx?: PersistContext,
 ): Promise<NextResponse<ClientCommandResponse>> {
-  const isAnon = persistCtx?.isAnon ?? false;
+  const publicSurface = persistCtx?.publicSurface ?? false;
+  // A test (the Studio's test chat, or a console test drive) reads memories
+  // and leads but writes none: no lead row, no visitor or client memory.
+  const learns = !(persistCtx?.testMode ?? false);
+  const testTurn = persistCtx?.testTurn ?? null;
   const bookingIntent = persistCtx?.bookingIntent ?? false;
   const _definitionQuery = persistCtx?.definitionQuery ?? false;
   const availableCommands = buildClientCapabilities();
@@ -1401,7 +1516,7 @@ async function runSemanticFallback(
   let anonIdentityType: VisitorIdentityType | null = null;
   let anonIdentityValue: string | null = null;
 
-  if (!isAnon) {
+  if (!publicSurface) {
     const mem = await getClientMemories(persistCtx?.tenantId ?? null, persistCtx?.userId ?? null);
     Object.assign(memories, mem);
   } else if (persistCtx?.tenantId) {
@@ -1458,9 +1573,10 @@ async function runSemanticFallback(
     if (persistCtx) {
       await tryPersistCommandInCtx(persistCtx, text, data, 'CLIENT_NOP', {});
     }
-    if (!isAnon) {
+    if (testTurn) testTurn.served = false;
+    if (learns && !publicSurface) {
       void extractAndStoreMemories(persistCtx?.tenantId ?? null, persistCtx?.userId ?? null, text);
-    } else if (anonIdentityType && anonIdentityValue) {
+    } else if (learns && anonIdentityType && anonIdentityValue) {
       void extractAndStoreVisitorMemories(persistCtx?.tenantId ?? null, anonIdentityType, anonIdentityValue, text);
     }
     return NextResponse.json(data);
@@ -1471,7 +1587,7 @@ async function runSemanticFallback(
 
     // Anonymous callers cannot read `tenants` via RLS, so hydrate with the
     // admin client; authenticated callers use their own session client.
-    const tenantClient = isAnon ? supabaseAdmin : (persistCtx?.supabase ?? null);
+    const tenantClient = publicSurface ? supabaseAdmin : (persistCtx?.supabase ?? null);
 
     // The tenant's identity (name, persona, brand, operator prompt) drives the
     // reply. When a tenant is resolved but its profile cannot be read, report
@@ -1485,16 +1601,9 @@ async function runSemanticFallback(
           '[process-command] tenant prompt profile unavailable:',
           describeTenantPromptProfileFailure(profileResult),
         );
-        return corsJson(
-          {
-            success: false,
-            actionType: 'CLIENT_NOP',
-            targetIds: [],
-            payload: {},
-            summary: 'The assistant is unavailable right now. Please try again shortly.',
-            error: 'Tenant profile unavailable',
-          },
-          503,
+        return NextResponse.json(
+          failure('The assistant is unavailable right now. Please try again shortly.', 'Tenant profile unavailable'),
+          { status: 503 },
         );
       }
       tenantDetails = profileResult.profile;
@@ -1504,7 +1613,7 @@ async function runSemanticFallback(
     // Gated: `text` is the client's VERBATIM free-text command (may contain a
     // name, email or phone number) and tenantId identifies the account.
     if (process.env.NODE_ENV !== 'production') {
-      console.log('[KB-RAG-TRACE] incoming tenantId:', persistCtx?.tenantId ?? null, 'isAnon:', isAnon, 'query:', text);
+      console.log('[KB-RAG-TRACE] incoming tenantId:', persistCtx?.tenantId ?? null, 'publicSurface:', publicSurface, 'query:', text);
     }
 
         // ── Knowledge Base context fetch ─────────────────────────────────────
@@ -1553,10 +1662,10 @@ async function runSemanticFallback(
     }
 
     // Studio preview drafts (unsaved brand name, persona, vibe) override the
-    // saved tenant identity for this one reply. They come from the signed-in
-    // Studio only: an anonymous widget caller must not be able to rename or
-    // re-voice a tenant's assistant.
-    const draft: PreviewDraft = isAnon ? {} : previewDraft;
+    // saved tenant identity for this one reply. Every caller is signed in and
+    // allowed to reach the tenant, and the draft changes only the reply it
+    // receives; nothing is saved.
+    const draft: PreviewDraft = previewDraft;
     const promptTenant: TenantPromptProfile | null = tenantDetails
       ? {
           ...tenantDetails,
@@ -1573,7 +1682,7 @@ async function runSemanticFallback(
         businessName: draft.brandName,
       },
       memories,
-      isAnon ? 'public' : 'client',
+      publicSurface ? 'public' : 'client',
       knowledgeEntries,
     );
 
@@ -1608,15 +1717,15 @@ async function runSemanticFallback(
       widgets && typeof widgets === 'object'
         ? (widgets.integrations as Record<string, Record<string, unknown>> | undefined)
         : undefined;
-    const activeTools = isAnon ? [] : resolveActiveTools(integrations);
-    const toolsPrompt = isAnon ? '' : buildIntegrationToolsPrompt(activeTools);
+    const activeTools = publicSurface ? [] : resolveActiveTools(integrations);
+    const toolsPrompt = publicSurface ? '' : buildIntegrationToolsPrompt(activeTools);
     const JSON_RESPONSE_DIRECTIVE = [
       '',
       '=== RESPONSE FORMAT (STRICT) ===',
       'You MUST respond with a SINGLE valid JSON object and nothing else — no markdown, no code fences, no prose outside the JSON.',
       'The response MUST be valid JSON format. Output ONLY the JSON object; never wrap it in a code block and never add commentary before or after it.',
       'For bookings, put the phone number in the payload as DIGITS ONLY (e.g. "0821234567"), never as prose.',
-      `Allowed "actionType" values: ${[...allowedActions(isAnon)].join(' | ')} (use "CLIENT_NOP" for normal conversational replies).`,
+      `Allowed "actionType" values: ${[...allowedActions(publicSurface)].join(' | ')} (use "CLIENT_NOP" for normal conversational replies).`,
       '  - "summary": the plain-text reply shown and read aloud to the user. Follow the ASSISTANT PERSONA & CONVERSATIONAL VOICE GUIDELINES: contractions, a warm human opener, ONE punchy sentence for actions, and absolutely no trailing dots or ellipses (never "branding page........."). Never echo action identifiers or route paths.',
       '  - "payload": for bookings, include { "firstName": string|null, "phone": string|null, "treatment": string|null, "preferredDate": string|null, "preferredTime": string|null, "notes": string|null }.',
       'Example: { "actionType": "CLIENT_NOP", "summary": "Hey! What can I help you configure today?" }',
@@ -1627,7 +1736,7 @@ async function runSemanticFallback(
       : `${hydratedSystemPrompt}${JSON_RESPONSE_DIRECTIVE}`;
 
 const completion = await groq.chat.completions.create({
-      model: 'openai/gpt-oss-20b',
+      model: CLIENT_COMMAND_MODEL,
       temperature: 0.7,
       max_tokens: 800,
       response_format: { type: 'json_object' },
@@ -1636,6 +1745,8 @@ const completion = await groq.chat.completions.create({
           { role: 'user', content: text },
         ],
     });
+
+    if (testTurn) await logTestTurnCost(testTurn, completion);
 
     const content = completion.choices[0]?.message?.content;
     // ── Trace logging: NON-PRODUCTION ONLY ─────────────────────────────────
@@ -1695,7 +1806,7 @@ const completion = await groq.chat.completions.create({
     // SYSTEM_BOOKING_CAPTURE label, but we still extract its structured payload.
     const actionType = bookingIntent
       ? 'SYSTEM_BOOKING_CAPTURE'
-      : allowedActions(isAnon).has(rawAction)
+      : allowedActions(publicSurface).has(rawAction)
         ? rawAction
         : 'CLIENT_NOP';
 
@@ -1712,7 +1823,7 @@ const completion = await groq.chat.completions.create({
         '[ClientProcessCommand] Model actionType not in allowlist — degraded to CLIENT_NOP. Parsed actionType:',
         llmParsed.actionType,
         '| allowed:',
-        JSON.stringify(Array.from(allowedActions(isAnon))),
+        JSON.stringify(Array.from(allowedActions(publicSurface))),
       );
     }
 
@@ -1738,7 +1849,7 @@ const completion = await groq.chat.completions.create({
           // Dedup: update the existing active LEAD for this tenant + phone
           // (upgrading a fallback name to the newly provided real name)
           // instead of inserting a duplicate dashboard row.
-          if (booking.phone) {
+          if (booking.phone && learns) {
             await upsertAppointmentLead({
               tenantId: persistCtx.tenantId,
               clientName: booking.firstName,
@@ -1767,7 +1878,7 @@ const completion = await groq.chat.completions.create({
         };
       } else {
         // No usable contact -> treat as a normal conversational reply.
-        return corsJson({
+        return NextResponse.json({
           success: true,
           actionType: 'CLIENT_NOP',
           targetIds: [],
@@ -1783,7 +1894,7 @@ const completion = await groq.chat.completions.create({
     // only allowed tenant tools and fold the confirmation into the summary.
     const functionCall = parseFunctionCall(llmParsed as Record<string, unknown>);
     let toolResultMessage: string | null = null;
-    if (functionCall && !isAnon && INTEGRATION_TOOL_BY_NAME[functionCall.name]) {
+    if (functionCall && !publicSurface && INTEGRATION_TOOL_BY_NAME[functionCall.name]) {
       const isAllowed = activeTools.some((t) => t.name === functionCall.name);
       if (isAllowed) {
         const result = executeIntegrationTool(functionCall);
@@ -1825,9 +1936,9 @@ const completion = await groq.chat.completions.create({
     }
     // Fire-and-forget: learn new facts from this turn without blocking the
     // response. Memory extraction failures are non-fatal.
-    if (!isAnon) {
+    if (learns && !publicSurface) {
       void extractAndStoreMemories(persistCtx?.tenantId ?? null, persistCtx?.userId ?? null, text);
-    } else if (anonIdentityType && anonIdentityValue) {
+    } else if (learns && anonIdentityType && anonIdentityValue) {
       void extractAndStoreVisitorMemories(persistCtx?.tenantId ?? null, anonIdentityType, anonIdentityValue, text);
       void touchVisitorMemory(persistCtx?.tenantId ?? null, anonIdentityType, anonIdentityValue);
     }
@@ -1859,7 +1970,7 @@ const completion = await groq.chat.completions.create({
         try {
           // Dedup by tenant + phone, upgrading a fallback name if a real one
           // is now available — same contract as the in-try booking path.
-          await upsertAppointmentLead({
+          if (learns) await upsertAppointmentLead({
             tenantId: persistCtx.tenantId,
             clientName: booking.firstName,
             clientPhone: booking.phone,
@@ -1899,7 +2010,7 @@ const completion = await groq.chat.completions.create({
           );
         }
         // Learn the visitor identity for anon callers, mirroring the success path.
-        if (isAnon && booking.phone) {
+        if (learns && publicSurface && booking.phone) {
           const normalizedPhone = normalizeVisitorPhone(booking.phone);
           if (normalizedPhone) {
             void extractAndStoreVisitorMemories(persistCtx?.tenantId ?? null, 'phone', normalizedPhone, text);
@@ -1914,10 +2025,11 @@ const completion = await groq.chat.completions.create({
     // informational add-on questions from the static catalog so the user
     // never hears a generic snag for "What is smart booking?".
     const localAnswer = buildLocalAddonAnswer(text);
-    const fallbackSummary = isAnon
+    const fallbackSummary = publicSurface
       ? "I'm here to help — you can book, reschedule, or ask me about our services."
       : "I'm here to help, though I hit a slight snag processing that. Would you like to update your branding or check your telemetry signals?";
     const summary = localAnswer ?? fallbackSummary;
+    if (testTurn) testTurn.served = false;
     const data: ClientCommandResponse = {
       success: true,
       actionType: 'CLIENT_NOP',
@@ -1940,7 +2052,7 @@ async function tryPersistCommandInCtx(
   payload: Record<string, unknown>,
 ): Promise<void> {
   // Anonymous callers persist nothing (no session/userId, no tenant mutation).
-  if (ctx.testMode || ctx.isAnon) return;
+  if (ctx.testMode || ctx.publicSurface) return;
   try {
     await persistChatMessage(ctx.supabase, ctx.tenantId, ctx.userId!, text, {
       actionType: response.actionType,
@@ -1963,11 +2075,6 @@ async function tryPersistCommandInCtx(
 }
 
 // ──────────────────────────── Unsupported Methods ───────────────────────
-
-// CORS preflight for the public, cross-origin widget embed.
-export async function OPTIONS(): Promise<NextResponse> {
-  return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
-}
 
 export async function GET(): Promise<NextResponse> {
   return NextResponse.json({ error: 'Method not allowed' }, { status: 405 });

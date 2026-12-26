@@ -222,10 +222,10 @@ tenant_voice_sessions {
 - Service role bypasses for admin operations
 - Anonymous widget endpoint rate-limited via `rate_limits` table + `check_rate_limit` RPC
 
-### Anonymous Public Widget (`/api/client/process-command`)
-- Anon callers restricted to `CLIENT_NOP`, `SYSTEM_HELP`, `SYSTEM_BOOKING_CAPTURE`
-- Dual-key rate limiter: `t:<tenantId>|ip:<ip>` (15/60s) + `t:<tenantId>` (200/60s)
-- Fails **open** on DB error
+### Console Assistant (`/api/client/process-command`)
+- Signed-in only (401 otherwise), per-user rate limit, tenant access via `user_can_access_tenant` (403 otherwise)
+- Studio test chat (`surface: 'chat-widget-embed'`) restricted to `CLIENT_NOP`, `SYSTEM_HELP`, `SYSTEM_BOOKING_CAPTURE`, writes nothing, and is metered like a widget turn (`widget_begin_turn` + `record_usage`)
+- Public visitors use `/api/widget/chat/process`, not this route
 
 ---
 
