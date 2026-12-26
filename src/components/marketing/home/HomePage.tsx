@@ -4,7 +4,9 @@ import { Check, Globe, LayoutDashboard, Mail, MessageCircle, MessageSquareText, 
 import { PLATFORM_BRAND, brandName, mailtoHref, whatsappHref } from "@/config/platform-brand";
 import {
   CHECKOUT_CURRENCY,
+  PLAN_USAGE_NOTE,
   WIDGET_PLANS,
+  assistantsAndWebsitesLine,
   formatPlanCount,
   formatPlanPrice,
   lowestMonthlyPrice,
@@ -154,11 +156,10 @@ function HowItWorks() {
 
 function planLines(plan: WidgetPlan): string[] {
   const { allowances } = plan;
-  const sites = allowances.websitesPerWidget === 1 ? "1 website" : `${allowances.websitesPerWidget} websites`;
   return [
     `${formatPlanCount(allowances.conversations)} conversations a month`,
     `${formatPlanCount(allowances.voiceMinutes)} voice minutes a month`,
-    allowances.widgets > 1 ? `${allowances.widgets} client widgets, ${sites} each` : sites,
+    assistantsAndWebsitesLine(allowances),
     ...plan.features,
   ];
 }
@@ -205,7 +206,8 @@ function Plans() {
           </article>
         ))}
       </div>
-      <p className="mx-auto mt-8 max-w-2xl text-center text-sm text-white/60">
+      <p className="mx-auto mt-8 max-w-2xl text-center text-sm text-white/80">{PLAN_USAGE_NOTE}</p>
+      <p className="mx-auto mt-3 max-w-2xl text-center text-sm text-white/60">
         Outside South Africa? Plans start at {abroadFrom} a month. International checkout opens soon, and you can
         start your free preview today.
       </p>

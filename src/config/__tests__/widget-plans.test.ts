@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   CHECKOUT_CURRENCY,
   PLAN_CURRENCIES,
+  PLAN_USAGE_NOTE,
   WIDGET_PLANS,
+  assistantsAndWebsitesLine,
   formatPlanCount,
   formatPlanPrice,
   lowestMonthlyPrice,
@@ -70,5 +72,34 @@ describe('lowestMonthlyPrice and formatPlanCount', () => {
 
   it('groups thousands the same way as the checkout prices', () => {
     expect(plain(formatPlanCount(15000))).toBe('15 000');
+  });
+});
+
+describe('assistantsAndWebsitesLine', () => {
+  it('reads each plan as assistants on websites, in one line', () => {
+    const byId = Object.fromEntries(
+      WIDGET_PLANS.map((plan) => [plan.id, assistantsAndWebsitesLine(plan.allowances)]),
+    );
+    expect(byId).toEqual({
+      starter: '1 assistant on 1 website',
+      growth: '1 assistant on up to 2 websites',
+      pro: '1 assistant on up to 5 websites',
+      agency: '10 assistants, each on up to 2 websites',
+    });
+  });
+
+  it('covers several assistants on one website each', () => {
+    expect(assistantsAndWebsitesLine({ widgets: 3, websitesPerWidget: 1 })).toBe('3 assistants, each on 1 website');
+  });
+
+  it('rejects counts below one or not whole', () => {
+    expect(() => assistantsAndWebsitesLine({ widgets: 0, websitesPerWidget: 1 })).toThrow(RangeError);
+    expect(() => assistantsAndWebsitesLine({ widgets: 1, websitesPerWidget: 1.5 })).toThrow(RangeError);
+  });
+});
+
+describe('PLAN_USAGE_NOTE', () => {
+  it('says usage is counted per conversation', () => {
+    expect(PLAN_USAGE_NOTE).toBe('We count conversations, not messages.');
   });
 });
