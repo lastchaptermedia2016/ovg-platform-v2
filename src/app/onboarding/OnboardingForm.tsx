@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
-import type { CountryOption } from '@/lib/selfserve/countries';
+import { countryHint, type CountryOption } from '@/lib/selfserve/countries';
 import { onboardingErrorMessage } from '@/lib/selfserve/onboarding-errors';
 import { SELF_SERVE_ROUTES } from '@/lib/selfserve/routes';
 import { createClient } from '@/lib/supabase/client';
@@ -13,9 +13,12 @@ const inputClass =
 export default function OnboardingForm({
   countries,
   defaultCountry,
+  checkoutCountryNames,
 }: {
   countries: CountryOption[];
   defaultCountry: string;
+  /** Where card payments are open now, by name, to explain why the country matters. */
+  checkoutCountryNames: string[];
 }) {
   const router = useRouter();
   const [businessName, setBusinessName] = useState('');
@@ -106,6 +109,9 @@ export default function OnboardingForm({
             </option>
           ))}
         </select>
+        <p className="mt-1 text-xs text-gray-500">
+          {countryHint(checkoutCountryNames)}
+        </p>
       </div>
 
       {error && (
@@ -124,3 +130,4 @@ export default function OnboardingForm({
     </form>
   );
 }
+

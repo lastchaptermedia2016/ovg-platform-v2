@@ -52,6 +52,8 @@ function planState(overrides: Partial<BillingState> = {}): BillingState {
     status: 'active',
     managed: false,
     currency: 'ZAR',
+    countryCode: 'ZA',
+    countryEditable: false,
     checkoutAllowed: true,
     planKey: 'starter',
     card: { brand: 'visa', last4: '4081', exp: '12/28', saved: true },

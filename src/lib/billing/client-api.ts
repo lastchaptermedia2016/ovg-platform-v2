@@ -38,6 +38,8 @@ const PlanStateSchema = ViewerSchema.extend({
   managed: z.boolean(),
   isOwner: z.boolean(),
   currency: z.string().nullable(),
+  countryCode: z.string().nullable(),
+  countryEditable: z.boolean(),
   checkoutAllowed: z.boolean(),
   planKey: z.string().nullable(),
   card: z.object({

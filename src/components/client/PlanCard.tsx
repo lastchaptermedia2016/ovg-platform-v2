@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import {
   BillingApiError,
@@ -12,11 +12,13 @@ import {
   type BillingPackOption,
   type BillingPlanOption,
 } from '@/lib/billing/client-api';
+import { countryOptions } from '@/lib/selfserve/countries';
 
 /**
  * "Your plan": choose a plan and pay at Paystack's checkout, see when it
  * renews, change plan, cancel, update the card, pay an overdue plan and buy
- * top-up packs. Every amount comes from the server; every money action asks
+ * top-up packs. Until the first payment the owner can also correct the
+ * billing country chosen at onboarding, which sets the currency. Every amount comes from the server; every money action asks
  * for a second click that names the amount first.
  */
 
@@ -50,6 +52,7 @@ const RedirectSchema = z.union([
 const ChangeSchema = z.object({ action: z.string(), effective_at: z.string().optional() });
 const CancelSchema = z.object({ status: z.string(), ends_at: z.string().optional() });
 const PackSchema = z.object({ status: z.string() });
+const CountrySchema = z.object({ country: z.string(), currency: z.string() });
 
 const button =
   'rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold text-zinc-100 transition hover:bg-white/10 disabled:opacity-50';
@@ -250,6 +253,19 @@ export default function PlanCard({ tenantId }: { tenantId: string }) {
         {hasPlan && card && <p className="text-xs text-zinc-400">Paying with {card}{s.card.exp ? `, expires ${s.card.exp}` : ''}.</p>}
       </div>
 
+      {owner && s.countryEditable && !pending && (
+        <BillingCountry
+          countryCode={s.countryCode}
+          disabled={busy}
+          onSave={(country) =>
+            act(async () => {
+              await postBilling('country', { tenantId, country }, CountrySchema);
+              await refresh();
+            })
+          }
+        />
+      )}
+
       {!owner && (
         <p className="mt-3 text-xs text-zinc-400">
           {s.viewer === 'staff'
@@ -293,6 +309,7 @@ export default function PlanCard({ tenantId }: { tenantId: string }) {
           {(s.status === 'unpaid' || s.status === 'ended') && !s.checkoutAllowed && (
             <p className="mt-2 text-xs text-zinc-400">
               Card payments are not open for your country yet. Your assistant stays in preview until they are.
+              {s.countryEditable && ' If your billing country is wrong, change it above.'}
             </p>
           )}
 
@@ -391,6 +408,79 @@ export default function PlanCard({ tenantId }: { tenantId: string }) {
         </>
       )}
     </Shell>
+  );
+}
+
+/**
+ * The billing country, with a way to correct it. Shown only while the
+ * database still allows a change (no plan, card or payment yet).
+ */
+function BillingCountry(props: {
+  countryCode: string | null;
+  disabled: boolean;
+  onSave: (country: string) => Promise<void>;
+}) {
+  const countries = useMemo(() => countryOptions('en'), []);
+  const [editing, setEditing] = useState(false);
+  const [choice, setChoice] = useState(props.countryCode ?? '');
+  const current = countries.find((c) => c.code === props.countryCode)?.name ?? 'Not set';
+
+  if (!editing) {
+    return (
+      <p className="mt-3 text-xs text-zinc-400">
+        Billing country: <span className="text-zinc-200">{current}</span>
+        {' · '}
+        <button
+          type="button"
+          className="font-semibold text-cyan-300 underline-offset-2 hover:underline disabled:opacity-50"
+          disabled={props.disabled}
+          onClick={() => {
+            setChoice(props.countryCode ?? '');
+            setEditing(true);
+          }}
+        >
+          Change
+        </button>
+      </p>
+    );
+  }
+
+  return (
+    <div className="mt-3 space-y-2 rounded-xl border border-white/15 bg-black/30 p-3">
+      <label htmlFor="billing-country" className="block text-xs text-zinc-300">
+        Billing country. It sets the currency your plan is billed in.
+      </label>
+      <select
+        id="billing-country"
+        value={choice}
+        onChange={(e) => setChoice(e.target.value)}
+        className="w-full rounded-lg border border-white/20 bg-slate-950 px-2 py-1.5 text-sm text-zinc-100"
+      >
+        <option value="" disabled>
+          Choose your country
+        </option>
+        {countries.map((c) => (
+          <option key={c.code} value={c.code}>
+            {c.name}
+          </option>
+        ))}
+      </select>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          className={primary}
+          disabled={props.disabled || !choice || choice === props.countryCode}
+          onClick={() => {
+            void props.onSave(choice).then(() => setEditing(false));
+          }}
+        >
+          {props.disabled ? 'Saving…' : 'Save country'}
+        </button>
+        <button type="button" className={button} disabled={props.disabled} onClick={() => setEditing(false)}>
+          Cancel
+        </button>
+      </div>
+    </div>
   );
 }
 

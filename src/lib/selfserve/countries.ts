@@ -49,15 +49,41 @@ export function countryOptions(locale: string): CountryOption[] {
 }
 
 /**
- * The country a browser locale names ("en-ZA" gives "ZA"; "en" gives null).
- * Used only to preselect the list; the visitor always confirms it.
+ * The country the onboarding form preselects; the visitor always confirms it.
+ *
+ * 1. The country of the visitor's connection, as the host reports it
+ *    (Vercel's x-vercel-ip-country header).
+ * 2. Otherwise the platform's home market: the first country card checkout is
+ *    open in (platform_settings.billing_checkout_countries).
+ * 3. Otherwise nothing, and the visitor must choose.
+ *
+ * The browser's language is not used: most browsers send "en-US" wherever
+ * they are, which put South African customers on United States and USD
+ * prices with checkout closed.
  */
-export function countryFromLocale(locale: string | null | undefined): string | null {
-  if (!locale) return null;
-  try {
-    const region = new Intl.Locale(locale).region;
-    return region && isCountryCode(region) ? region : null;
-  } catch {
-    return null;
+export function defaultSignupCountry(input: {
+  ipCountry: string | null | undefined;
+  checkoutCountries: readonly string[];
+}): string {
+  const fromIp = normalizeCountry(input.ipCountry);
+  if (fromIp) return fromIp;
+  for (const code of input.checkoutCountries) {
+    const home = normalizeCountry(code);
+    if (home) return home;
   }
+  return '';
+}
+
+/** A listed two-letter code in upper case, or null. */
+export function normalizeCountry(value: string | null | undefined): string | null {
+  if (typeof value !== 'string') return null;
+  const code = value.trim().toUpperCase();
+  return COUNTRY_CODE_SET.has(code) ? code : null;
+}
+
+/** The line under the country list: what the country decides. */
+export function countryHint(checkoutCountryNames: string[]): string {
+  if (checkoutCountryNames.length === 0) return 'This sets the currency your plan is billed in.';
+  const where = new Intl.ListFormat('en', { style: 'long', type: 'conjunction' }).format(checkoutCountryNames);
+  return `This sets the currency your plan is billed in. Card payments are open in ${where} for now.`;
 }
