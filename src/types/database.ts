@@ -1,9 +1,19 @@
 import { z } from "zod";
 
+/**
+ * A `tenants` row as Postgres returns it from `select *`.
+ *
+ * Every column the table lets be NULL is accepted as null here, because a row
+ * inserted with only the required columns comes back with null in each
+ * nullable column that has no default. Where the column has a default, a null
+ * (or missing) value reads as that default, so callers always get a value.
+ * A row that fails this parse is reported as an unknown tenant, so this schema
+ * must never be stricter than the table itself.
+ */
 export const TenantSchema = z.object({
   id: z.string().uuid(),
   tenant_id: z.string(),
-  reseller_id: z.string().uuid().nullable().optional(),
+  reseller_id: z.string().uuid().nullish(),
   name: z.string(),
   branding_colors: z
     .preprocess(
@@ -24,19 +34,22 @@ export const TenantSchema = z.object({
       header_url: z.string().nullable().optional(),
       footer_url: z.string().nullable().optional(),
     })
-    .optional(),
-  show_ovg_branding: z.boolean().default(false),
-  pricing_tier_key: z.string().optional(),
+    .nullish()
+    .transform((v) => v ?? undefined),
+  /** Column default is true. */
+  show_ovg_branding: z.boolean().nullish().transform((v) => v ?? true),
+  pricing_tier_key: z.string().nullish(),
   voice_id: z.string().nullable(),
   preferred_voice: z.string().default("hannah"),
   system_prompt: z.string().nullable(),
-  is_active: z.boolean().default(true),
+  /** Column default is true. */
+  is_active: z.boolean().nullish().transform((v) => v ?? true),
   /** The billing account that owns this tenant (account_members link clients to it). */
-  billing_account_id: z.string().uuid().nullable().optional(),
+  billing_account_id: z.string().uuid().nullish(),
   /** Website domains allowed to load this tenant's widget. */
   allowed_domains: z.array(z.string()).optional(),
-  created_at: z.string().optional(),
-  updated_at: z.string().optional(),
+  created_at: z.string().nullish().transform((v) => v ?? undefined),
+  updated_at: z.string().nullish().transform((v) => v ?? undefined),
 });
 
 export type Tenant = z.infer<typeof TenantSchema>;
