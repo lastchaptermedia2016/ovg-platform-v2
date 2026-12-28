@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState, useRef, useCallback } from 'react';
+import { SENSITIVE_INTEGRATION_FIELDS } from '@/lib/schemas/client-config.schema';
+import { CATALOG_PROVIDERS, hasLiveInventoryCredentials } from '@/core/catalog/readiness';
 import {
   CalendarCheck,
   Boxes,
@@ -43,6 +45,10 @@ type IntegrationConfigState = Record<string, unknown> & {
   calendarLink?: string;
   bookingWindow?: string;
   inventoryApi?: string;
+  inventoryProvider?: string;
+  storeUrl?: string;
+  wooConsumerKey?: string | { isConfigured: boolean };
+  wooConsumerSecret?: string | { isConfigured: boolean };
   syncFrequency?: string;
   crmProvider?: string;
   crmApiKey?: string | { isConfigured: boolean };
@@ -348,11 +354,15 @@ export function IntegrationsManager({ targetClientId, role }: IntegrationsManage
     try {
       const payload: Record<string, unknown> = { ...cfg };
       payload.enabled = true;
-      if (typeof payload.crmApiKey === 'string' && payload.crmApiKey.trim() === '') {
-        delete payload.crmApiKey;
+      if (active.id === 'live-inventory' && typeof payload.inventoryProvider !== 'string') {
+        payload.inventoryProvider = CATALOG_PROVIDERS[0];
       }
-      if (typeof payload.twilioAuthToken === 'string' && payload.twilioAuthToken.trim() === '') {
-        delete payload.twilioAuthToken;
+      // A blank secret box means "keep the stored one", never "clear it".
+      for (const field of SENSITIVE_INTEGRATION_FIELDS) {
+        const v = payload[field];
+        if (typeof v === 'string' && v.trim() === '') {
+          delete payload[field];
+        }
       }
 
       const body =
@@ -409,10 +419,12 @@ export function IntegrationsManager({ targetClientId, role }: IntegrationsManage
             const statusMeta = STATUS_META[item.status];
             const cfg = configs[item.id] ?? BLANK_CONFIG;
             const configured =
-              cfg.enabled ||
-              isConfigured(cfg.crmApiKey) ||
-              isConfigured(cfg.twilioAuthToken) ||
-              Boolean(cfg.calendarLink || cfg.inventoryApi || cfg.crmProvider || cfg.messagingChannel);
+              item.id === 'live-inventory'
+                ? hasLiveInventoryCredentials(cfg)
+                : cfg.enabled ||
+                  isConfigured(cfg.crmApiKey) ||
+                  isConfigured(cfg.twilioAuthToken) ||
+                  Boolean(cfg.calendarLink || cfg.crmProvider || cfg.messagingChannel);
             return (
               <div
                 key={item.id}
@@ -631,7 +643,7 @@ function IntegrationConfigForm({
   const value = (key: string, fallback = ''): string => {
     const v = config[key];
     if (typeof v === 'string') return v;
-    if (key === 'crmApiKey' || key === 'twilioAuthToken') return secretDisplayValue(v);
+    if ((SENSITIVE_INTEGRATION_FIELDS as readonly string[]).includes(key)) return secretDisplayValue(v);
     return fallback;
   };
 
@@ -722,19 +734,37 @@ function IntegrationConfigForm({
     case 'live-inventory':
       return (
         <div className="space-y-5">
+          <ConfigSelect
+            label="Store platform"
+            value={(config.inventoryProvider as string) ?? CATALOG_PROVIDERS[0]}
+            options={[...CATALOG_PROVIDERS]}
+            onChange={(v) => onField('inventoryProvider', v)}
+          />
           <ConfigField
             icon={Link2}
-            label="Catalog / Inventory API"
-            value={value('inventoryApi')}
-            placeholder="https://api.your-store.com/v1/products"
-            hint="Polled in real time to answer stock and pricing questions."
-            onChange={(v) => onField('inventoryApi', v)}
+            label="Store address"
+            value={value('storeUrl')}
+            placeholder="https://your-store.co.za"
+            hint="Your shop's web address. It must start with https://."
+            onChange={(v) => onField('storeUrl', v)}
           />
-          <ConfigSelect
-            label="Sync Frequency"
-            value={config.syncFrequency as string}
-            options={['Every 5 min', 'Every 30 min', 'Hourly']}
-            onChange={(v) => onField('syncFrequency', v)}
+          <ConfigField
+            icon={KeyRound}
+            label="Consumer key"
+            type="password"
+            value={value('wooConsumerKey')}
+            placeholder={isConfigured(config.wooConsumerKey) ? '•••••••• (already set)' : 'ck_xxxxx'}
+            hint="In WooCommerce, open Settings, Advanced, REST API and add a key with Read permission only. Stored encrypted."
+            onChange={(v) => onField('wooConsumerKey', v)}
+          />
+          <ConfigField
+            icon={KeyRound}
+            label="Consumer secret"
+            type="password"
+            value={value('wooConsumerSecret')}
+            placeholder={isConfigured(config.wooConsumerSecret) ? '•••••••• (already set)' : 'cs_xxxxx'}
+            hint="The assistant only reads products, prices and stock. Leave blank to keep the existing secret."
+            onChange={(v) => onField('wooConsumerSecret', v)}
           />
         </div>
       );

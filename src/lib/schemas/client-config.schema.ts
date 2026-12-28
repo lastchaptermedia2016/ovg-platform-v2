@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CATALOG_PROVIDERS } from '@/core/catalog/readiness';
 
 /**
  * Client Configuration Schema Collection
@@ -163,6 +164,23 @@ export type ClientBranding = z.infer<typeof ClientBrandingSchema>;
  * }
  */
 
+// A sensitive credential field has three legitimate shapes: plaintext on the
+// way in from a save, the AES-GCM envelope at rest, and the sanitised
+// `{ isConfigured }` flag on the way out to the UI. Accepting only a string
+// made every stored secret fail the read-side parse.
+const EncryptedSecretSchema = z.object({
+  v: z.literal(1),
+  iv: z.string(),
+  tag: z.string(),
+  data: z.string(),
+}).passthrough();
+
+const SensitiveCredentialSchema = z.union([
+  z.string(),
+  EncryptedSecretSchema,
+  z.object({ isConfigured: z.boolean() }).passthrough(),
+]);
+
 // Per-integration configuration. Kept deliberately permissive (passthrough)
 // so new add-on fields can be added without a schema migration, but the
 // explicit fields below are validated for shape/type safety.
@@ -172,18 +190,23 @@ export const ClientIntegrationConfigSchema = z
     // Smart Booking
     calendarLink: z.string().url().or(z.string().startsWith('/')).nullable().optional(),
     bookingWindow: z.enum(['Business hours', '24/7', 'Weekdays only']).optional(),
-    // Live Inventory
+    // Live Inventory (read-only store lookup)
+    inventoryProvider: z.enum(CATALOG_PROVIDERS).optional(),
+    storeUrl: z.string().url().nullable().optional(),
+    wooConsumerKey: SensitiveCredentialSchema.nullable().optional(),
+    wooConsumerSecret: SensitiveCredentialSchema.nullable().optional(),
+    // Legacy generic endpoint field, kept so older saved configs still parse.
     inventoryApi: z.string().url().or(z.string().startsWith('/')).nullable().optional(),
     syncFrequency: z.enum(['Every 5 min', 'Every 30 min', 'Hourly']).optional(),
     // CRM Lead Sync
     crmProvider: z.enum(['HubSpot', 'Salesforce', 'Pipedrive', 'Zoho']).optional(),
-    crmApiKey: z.string().optional(),
+    crmApiKey: SensitiveCredentialSchema.nullable().optional(),
     crmPushCadence: z.enum(['Realtime', 'Every 15 min', 'Daily batch']).optional(),
     // Vector Knowledge-Base
     vectorSources: z.array(z.string()).optional(),
     // WhatsApp / SMS
     messagingChannel: z.enum(['WhatsApp', 'SMS', 'Both']).optional(),
-    twilioAuthToken: z.string().optional(),
+    twilioAuthToken: SensitiveCredentialSchema.nullable().optional(),
     businessPhone: z.string().nullable().optional(),
   })
   .passthrough();
@@ -202,6 +225,8 @@ export type ClientIntegrations = z.infer<typeof ClientIntegrationsSchema>;
 export const SENSITIVE_INTEGRATION_FIELDS = [
   'crmApiKey',
   'twilioAuthToken',
+  'wooConsumerKey',
+  'wooConsumerSecret',
 ] as const;
 
 export type SensitiveIntegrationField = (typeof SENSITIVE_INTEGRATION_FIELDS)[number];

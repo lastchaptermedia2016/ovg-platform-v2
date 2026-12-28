@@ -189,3 +189,24 @@ describe('ClientWidgetStudioSchema — peek teaser timing (first contact 2026-12
     }
   });
 });
+
+describe('ClientIntegrationsSchema: stored credentials', () => {
+  it('parses encrypted secrets at rest and sanitised flags on the way out', async () => {
+    const { ClientIntegrationsSchema } = await import('./client-config.schema');
+    const { encryptSecret } = await import('@/lib/security/integration-secrets');
+    const stored = ClientIntegrationsSchema.safeParse({
+      'crm-sync': { enabled: true, crmApiKey: encryptSecret('pat-1') },
+      'live-inventory': {
+        inventoryProvider: 'WooCommerce',
+        storeUrl: 'https://shop.example.co.za',
+        wooConsumerKey: encryptSecret('ck'),
+        wooConsumerSecret: encryptSecret('cs'),
+      },
+    });
+    expect(stored.success).toBe(true);
+    const sanitised = ClientIntegrationsSchema.safeParse({
+      'live-inventory': { wooConsumerKey: { isConfigured: true }, wooConsumerSecret: { isConfigured: false } },
+    });
+    expect(sanitised.success).toBe(true);
+  });
+});

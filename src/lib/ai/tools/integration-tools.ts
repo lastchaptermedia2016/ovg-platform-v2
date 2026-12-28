@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { hasLiveInventoryCredentials } from '@/core/catalog/readiness';
 
 // ────────────────────────────────────────────────────────────────────
 // LLM Tool Definitions — Client Integrations
@@ -119,9 +120,12 @@ export function resolveActiveTools(
   return INTEGRATION_TOOLS.filter((tool) => {
     const cfg = integrations[tool.integrationId] as Record<string, unknown> | undefined;
     if (!cfg) return false;
+    // A live lookup needs the full store connection. Exposing the tool on a
+    // bare "enabled" flag would let the model promise answers it can't give.
+    if (tool.integrationId === 'live-inventory') return hasLiveInventoryCredentials(cfg);
     const enabled = cfg.enabled === true;
     const hasConfig =
-      Boolean(cfg.calendarLink || cfg.inventoryApi || cfg.crmProvider || cfg.messagingChannel) ||
+      Boolean(cfg.calendarLink || cfg.crmProvider || cfg.messagingChannel) ||
       Boolean(cfg.crmApiKey && (cfg.crmApiKey as { isConfigured?: boolean }).isConfigured) ||
       Boolean(cfg.twilioAuthToken && (cfg.twilioAuthToken as { isConfigured?: boolean }).isConfigured);
     return enabled || hasConfig;
