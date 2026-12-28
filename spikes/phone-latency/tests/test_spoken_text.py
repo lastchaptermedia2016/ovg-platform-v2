@@ -1,6 +1,6 @@
 import pytest
 
-from spoken_text import SpokenTextJoiner
+from spoken_text import OneQuestion, SpokenTextJoiner
 
 
 def joined(*pieces: str) -> str:
@@ -47,3 +47,36 @@ def test_handles_curly_quotes_and_brackets_before_the_next_sentence() -> None:
 
 def test_an_ellipsis_ends_a_sentence_too() -> None:
     assert joined("Well...Okay.") == "Well... Okay."
+
+
+def asked(*pieces: str, already: bool = False) -> tuple[str, bool]:
+    cut = OneQuestion(already_asked=already)
+    return "".join(cut.feed(p) for p in pieces), cut.asked
+
+
+def test_a_reply_ends_on_its_first_question() -> None:
+    # The console call: the model answered its own question.
+    assert asked("Zero two six, two six seven, five four three one. Is that correct? Yes.") == (
+        "Zero two six, two six seven, five four three one. Is that correct?",
+        True,
+    )
+    assert asked("Is that correct? Is that the correct number?") == ("Is that correct?", True)
+
+
+def test_finds_the_question_across_pieces_of_the_stream() -> None:
+    assert asked("Is that", " correct?", " Yes.", " Great.") == ("Is that correct?", True)
+
+
+def test_keeps_a_closing_quote_or_bracket_after_the_question_mark() -> None:
+    assert asked('Did you say "Bosch?" Great.') == ('Did you say "Bosch?"', True)
+
+
+def test_a_reply_without_a_question_is_left_whole() -> None:
+    assert asked("It's in stock. ", "It's eighteen ninety-nine rand.") == (
+        "It's in stock. It's eighteen ninety-nine rand.",
+        False,
+    )
+
+
+def test_says_nothing_more_once_the_question_was_asked_earlier_in_the_reply() -> None:
+    assert asked("Please confirm the number.", already=True) == ("", True)

@@ -39,12 +39,12 @@ from livekit.agents.llm import ChatMessage
 from livekit.agents.types import FlushSentinel
 from livekit.plugins import groq, silero
 
-from callbacks import CallbackDesk, JsonlCallbackStore, mask_number, sip_caller_number
+from callbacks import CallbackDesk, JsonlCallbackStore, classify_answer, mask_number, sip_caller_number
 from catalog import load_products
 from keyterms import build_keyterms
 from latency_log import LOG_MARKER, to_line, write_record
 from lookup import lookup, to_tool_json
-from spoken_text import SpokenTextJoiner
+from spoken_text import OneQuestion, SpokenTextJoiner
 from tts_tokenizer import TtsSentenceTokenizer
 from turn_settings import endpointing_from_env
 
@@ -85,14 +85,17 @@ Never say it's out of stock and never say the store doesn't carry it. \
 If closest lists a product, ask if they mean that one, by its full name. \
 Otherwise ask them to say the name again or spell the brand.
 Say prices in rand, for example "eighteen ninety-nine rand".
-Ask one question at a time: never put two questions in one reply. Don't use dashes or brackets.
+Ask one question at a time and end your reply on it: never put two questions in one reply, \
+never say anything after your question, and never answer it yourself. Don't use dashes or brackets.
 You can't take payment or place orders. When the caller wants to buy, or asks to be called back, take a callback:
 1. Ask for their name.
 2. Find the number to call. First call check_callback_number with use_caller_id true. If it gives a read_back, \
 read it to them and ask if that's the best number to reach them on. If it fails, or they want another number, ask for it.
-3. Call check_callback_number with the number they say, read read_back to them exactly, ask if it's right \
-and wait for their answer. Don't call save_callback in that same reply.
-4. When they say it's right, call save_callback. If they say it isn't, ask for the number again.
+3. Call check_callback_number with the digits exactly as the caller said them. Never add or guess a digit. \
+If it fails, ask them to say the whole number again. If it works, read read_back to them exactly, ask if it's right \
+and stop there. Don't call save_callback in that same reply.
+4. When they say it's right, call save_callback. If they say it's wrong, don't read that number again: \
+ask them for the right number and go back to step 3.
 Only once save_callback answers saved true, say the owner will call them back. Never promise a call before that."""
 
 
@@ -101,18 +104,33 @@ class StoreAgent(Agent):
         super().__init__(instructions=INSTRUCTIONS)
         self._desk = desk
 
+    async def on_user_turn_completed(self, turn_ctx: llm.ChatContext, new_message: llm.ChatMessage) -> None:
+        # The caller said no to the number just read back. Saving is refused
+        # anyway, but with no tool call in the way the model tends to read the
+        # same number again, so say it plainly for this reply.
+        if self._desk.awaiting_answer and classify_answer(new_message.text_content or "") == "no":
+            turn_ctx.add_message(
+                role="system",
+                content=[
+                    "The caller said the number you read back is wrong. Don't read it again. "
+                    "Ask them to say the right number."
+                ],
+            )
+
     async def llm_node(
         self, chat_ctx: llm.ChatContext, tools: list[llm.Tool], model_settings: ModelSettings
     ) -> AsyncIterable[llm.ChatChunk | str | FlushSentinel]:
         # Every word the agent says passes here on its way to the voice and
-        # the history, so this is where glued sentences get their space back.
+        # the history: glued sentences get their space back, and the reply
+        # ends on its first question, also across the tool steps of one reply.
         joiner = SpokenTextJoiner()
+        one_question = OneQuestion(already_asked=asked_since_caller_spoke(chat_ctx))
         async for chunk in Agent.default.llm_node(self, chat_ctx, tools, model_settings):
             if isinstance(chunk, str):
-                yield joiner.feed(chunk)
+                yield one_question.feed(joiner.feed(chunk))
                 continue
             if isinstance(chunk, llm.ChatChunk) and chunk.delta is not None and chunk.delta.content:
-                chunk.delta.content = joiner.feed(chunk.delta.content)
+                chunk.delta.content = one_question.feed(joiner.feed(chunk.delta.content))
             yield chunk
 
     @function_tool()
@@ -164,17 +182,27 @@ class StoreAgent(Agent):
         return json.dumps(result)
 
 
+def asked_since_caller_spoke(chat_ctx: llm.ChatContext) -> bool:
+    """Whether the agent has already asked a question in its reply to the caller's last turn."""
+    for item in reversed(chat_ctx.items):
+        if item.type == "message" and item.role == "user":
+            return False
+        if item.type == "message" and item.role == "assistant" and "?" in (item.text_content or ""):
+            return True
+    return False
+
+
 def count_caller_turns(session: AgentSession, desk: CallbackDesk) -> None:
-    """Tell the desk each time the caller has spoken.
+    """Tell the desk what the caller said, each time they speak.
 
     LiveKit adds the caller's message to the conversation before it runs any
-    tool for the reply, for spoken and typed turns alike, so a number read
-    back earlier counts as answered from then on.
+    tool for the reply, for spoken and typed turns alike, so the desk knows
+    the digits said and the answer to a read-back before the model acts on them.
     """
 
     def _on_item(ev: ConversationItemAddedEvent) -> None:
         if isinstance(ev.item, ChatMessage) and ev.item.role == "user":
-            desk.note_caller_turn()
+            desk.note_caller_turn(ev.item.text_content or "")
 
     session.on("conversation_item_added", _on_item)
 

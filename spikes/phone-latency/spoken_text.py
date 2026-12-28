@@ -1,6 +1,13 @@
-"""Keep the model's sentences apart on their way to the voice and the call history.
+"""Shape the model's text on its way to the voice and the call history.
 
-gpt-oss on Groq can send what it says in one reply as more than one short
+Two things happen here, where every spoken word passes:
+
+- Glued sentences get their space back (SpokenTextJoiner).
+- A reply ends on its first question (OneQuestion). On the phone a question
+  hands the turn to the caller; anything after it talks over their answer,
+  and gpt-oss sometimes goes on to answer for them ("Is that correct? Yes.").
+
+On the joining: gpt-oss on Groq can send what it says in one reply as more than one short
 message, and the API hands them over as one run of text with nothing between
 them ("does that look right?Great, I'll save that"). The text-to-speech then
 reads it as one word, and the next turn the model reads its own glued text
@@ -42,4 +49,34 @@ class SpokenTextJoiner:
                 self._after_sentence_end = False
             out.append(ch)
             self._prev = ch
+        return "".join(out)
+
+
+class OneQuestion:
+    """Passes text up to and including the reply's first question, then nothing.
+
+    A closing quote or bracket right after the question mark still belongs to
+    the question. already_asked means an earlier step of the same reply asked
+    one, so this step says nothing (its tool calls still run).
+    """
+
+    def __init__(self, *, already_asked: bool = False) -> None:
+        self.asked = already_asked
+        self._closing = False  # just past the question mark, closers may follow
+
+    def feed(self, text: str) -> str:
+        if self.asked and not self._closing:
+            return ""
+        out: list[str] = []
+        for ch in text:
+            if self._closing:
+                if ch in _CLOSERS:
+                    out.append(ch)
+                    continue
+                self._closing = False
+                break
+            out.append(ch)
+            if ch == "?":
+                self.asked = True
+                self._closing = True
         return "".join(out)

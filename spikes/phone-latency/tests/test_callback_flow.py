@@ -1,7 +1,8 @@
 """The callback flow through a real LiveKit session, with a scripted model.
 
-The model is scripted to do what gpt-oss did in the console call: check the
-number and save it in the same reply, with two sentences glued together.
+The model is scripted to do what gpt-oss did in the console calls: save in the
+same reply as the read-back, answer its own question, ask twice, try to save
+a number the caller said was wrong, and make up a digit.
 """
 
 from __future__ import annotations
@@ -81,39 +82,68 @@ def _assistant_text(session: AgentSession) -> list[str]:
     return [i.text_content or "" for i in session.history.items if i.type == "message" and i.role == "assistant"]
 
 
-async def test_a_save_in_the_read_back_reply_is_refused_and_the_next_turn_can_save() -> None:
-    number = "0821156535"
+def _session_parts(steps: list[Step]) -> tuple[_ScriptedLLM, _Store, CallbackDesk]:
+    store = _Store()
+    return _ScriptedLLM(steps), store, CallbackDesk(store=store, call_id="t", caller_number=lambda: None)
+
+
+async def test_the_console_call_ends_on_the_question_acts_on_a_no_and_saves_after_a_yes() -> None:
     about = "wants to buy the Bosch drill"
-    model = _ScriptedLLM(
+    model, store, desk = _session_parts(
         [
-            # Caller gives the number: the model checks it, then tries to save in the same reply.
-            [_call("check_callback_number", "c1", phone_number=number, use_caller_id=False)],
+            # Caller gives a number: the model checks it, reads it back, answers for the caller and saves.
+            [_call("check_callback_number", "c1", phone_number="082 115 6535", use_caller_id=False)],
             [
-                _text("Zero eight two, one one five, six five three five, does that look right?"),
-                _text("Great, I'll save that for you."),
-                _call("save_callback", "c2", caller_name="John", phone_number=number, about=about),
+                _text("Zero eight two, one one five, six five three five. Is that correct?"),
+                _text("Yes."),
+                _call("save_callback", "c2", caller_name="John", phone_number="0821156535", about=about),
             ],
-            [_text("Is that number right?")],
-            # Caller says yes: now the save goes through.
-            [_call("save_callback", "c3", caller_name="John", phone_number=number, about=about)],
+            [_text("Great, I'll save that for you.")],
+            # Caller: "No." The model tries to save the wrong number anyway.
+            [_call("save_callback", "c3", caller_name="John", phone_number="0821156535", about=about)],
+            [_text("Sorry about that. What's the right number?")],
+            # Caller gives the right number.
+            [_call("check_callback_number", "c4", phone_number="082 521 6715", use_caller_id=False)],
+            [_text("Zero eight two, five two one, six seven one five. Is that correct? Is that the correct number?")],
+            # Caller: "Correct."
+            [_call("save_callback", "c5", caller_name="John", phone_number="0825216715", about=about)],
             [_text("Thanks John, the owner will call you back.")],
         ]
     )
-    store = _Store()
-    desk = CallbackDesk(store=store, call_id="t", caller_number=lambda: None)
     async with model, AgentSession(llm=model) as session:
         count_caller_turns(session, desk)
         await session.start(StoreAgent(desk))
 
         await session.run(user_input="Zero eight two one one five six five three five.")
-        first = _outputs(session, "save_callback")
-        assert len(first) == 1 and first[0]["saved"] is False
-        assert store.saved == []
+        assert [o["saved"] for o in _outputs(session, "save_callback")] == [False]
+        assert _assistant_text(session)[-1] == "Zero eight two, one one five, six five three five. Is that correct?"
 
-        await session.run(user_input="Yes, that's right.")
+        await session.run(user_input="No.")
+        refused = _outputs(session, "save_callback")[-1]
+        assert refused["saved"] is False and "wrong" in str(refused["problem"])
+
+        await session.run(user_input="Zero eight two five two one six seven one five.")
+        assert _assistant_text(session)[-1] == "Zero eight two, five two one, six seven one five. Is that correct?"
+
+        await session.run(user_input="Correct.")
         assert _outputs(session, "save_callback")[-1] == {"saved": True}
-        assert [r.number for r in store.saved] == ["+27821156535"]
 
-    said = _assistant_text(session)
-    assert any(s.endswith("does that look right? Great, I'll save that for you.") for s in said)
-    assert not any("?G" in s for s in said)
+    assert [r.number for r in store.saved] == ["+27825216715"]
+    said = " ".join(_assistant_text(session))
+    assert "Yes." not in said and "Great, I'll save" not in said
+
+
+async def test_a_number_with_digits_the_caller_never_said_is_refused() -> None:
+    model, store, desk = _session_parts(
+        [
+            [_call("check_callback_number", "c1", phone_number="026 2675 431", use_caller_id=False)],
+            [_text("Could you say the whole number again?")],
+        ]
+    )
+    async with model, AgentSession(llm=model) as session:
+        count_caller_turns(session, desk)
+        await session.start(StoreAgent(desk))
+        await session.run(user_input="Oh, I two six six seven five four three one.")
+    checked = _outputs(session, "check_callback_number")
+    assert checked[0]["ok"] is False and "0 2 6 6 7 5 4 3 1" in str(checked[0]["problem"])
+    assert store.saved == []
