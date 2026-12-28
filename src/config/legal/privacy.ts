@@ -1,4 +1,4 @@
-import { LEGAL_BILLING_RULES, LEGAL_OWNER, detail } from './owner';
+import { LEGAL_BILLING_RULES, LEGAL_OWNER, VISITOR_NOTE_RETENTION_DAYS, detail } from './owner';
 import type { LegalBillingRules, LegalDocument, LegalOwner } from './types';
 
 /**
@@ -163,7 +163,7 @@ export function privacyPolicy(
               'While your account is active, we keep your information so the service works.',
               `When a plan ends, we keep the account’s information for ${rules.retentionDays} days, so you can come back without starting again. After that, we delete your assistants and their conversations, leads and visitor notes, your usage records and your console activity.`,
               'We keep billing and payment records for 5 years after the payment, as South African tax law requires.',
-              'We delete the notes the assistant keeps about a visitor when that visitor has not been back for 12 months.',
+              `We delete the notes the assistant keeps about a visitor when that visitor has not been back for ${retentionPeriod(VISITOR_NOTE_RETENTION_DAYS)}.`,
               'If you ask us to delete your information sooner, we will, except what the law requires us to keep.',
             ],
           },
@@ -249,4 +249,9 @@ export function privacyPolicy(
       },
     ],
   };
+}
+
+/** A retention window as it reads in the policy: whole years in months, otherwise days. */
+export function retentionPeriod(days: number): string {
+  return days % 365 === 0 ? `${(days / 365) * 12} months` : `${days} days`;
 }

@@ -7,6 +7,7 @@ export {
   LEGAL_EFFECTIVE_DATE,
   LEGAL_OWNER,
   LEGAL_VERSION,
+  VISITOR_NOTE_RETENTION_DAYS,
   detail,
   isLegalDraft,
   missingOwnerDetails,

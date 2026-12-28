@@ -27,6 +27,14 @@ export const LEGAL_BILLING_RULES: LegalBillingRules = {
 };
 
 /**
+ * How long the assistant keeps its notes about a visitor after their last
+ * visit. The privacy policy quotes it and the daily job
+ * /api/cron/cleanup-memories deletes older notes with it, so both read this
+ * one number.
+ */
+export const VISITOR_NOTE_RETENTION_DAYS = 365;
+
+/**
  * The version of the terms and privacy policy a new account agrees to. It is
  * saved with the sign-up (user metadata terms_version), so change it whenever
  * the wording of either document changes in substance.

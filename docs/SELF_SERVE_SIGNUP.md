@@ -29,9 +29,17 @@ reseller console and the pages follow. Anything the reseller leaves empty, or
 everything when the setting is missing, comes from `src/config/platform-brand.ts`.
 
 The terms box links to `PLATFORM_BRAND.legal.terms` and `.privacy`: the
-`/terms` and `/privacy` pages. Their text lives in `src/config/legal/` and the
-sign-up saves `terms_accepted_at` and `terms_version` (`LEGAL_VERSION`) in the
-user's metadata, so change `LEGAL_VERSION` whenever the wording changes.
+`/terms` and `/privacy` pages. Their text lives in `src/config/legal/`. The
+agreement is saved as `terms_accepted_at` and `terms_version` (`LEGAL_VERSION`)
+in the user's metadata (`src/lib/selfserve/terms-agreement.ts`), so change
+`LEGAL_VERSION` whenever the wording changes. It is saved on every way in:
+
+- Email sign-up saves it with the account.
+- Google sign-up passes `?terms=<LEGAL_VERSION>` through Google to
+  `/api/auth/callback`, which saves it once the visitor is signed in.
+- Anyone who reaches `/onboarding` still without it (for example Google from
+  the sign-in page) ticks the box there, and it is saved before the account is
+  created.
 
 The pages show a draft notice until every owner detail in
 `src/config/legal/owner.ts` (`LEGAL_OWNER`) is filled in and

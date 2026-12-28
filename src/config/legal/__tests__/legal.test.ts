@@ -185,8 +185,15 @@ describe('sign-up', () => {
     expect(PLATFORM_BRAND.legal.privacy).toBe(LEGAL_ROUTES.privacy);
   });
 
-  it('records the version agreed to', () => {
-    const form = readFileSync(join(ROOT, 'src/app/(auth)/sign-up/SignUpForm.tsx'), 'utf8');
-    expect(form).toMatch(/terms_version:\s*LEGAL_VERSION/);
+  it('records the agreement on every way in', () => {
+    const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
+    const form = read('src/app/(auth)/sign-up/SignUpForm.tsx');
+    // Email sign-up saves it with the account; Google carries it to the callback.
+    expect(form).toMatch(/\.\.\.termsAgreementData\(\)/);
+    expect(form).toMatch(/termsVersion:\s*LEGAL_VERSION/);
+    expect(read('src/app/api/auth/callback/route.ts')).toMatch(/updateUser\(\{\s*data:\s*termsAgreementData\(\)/);
+    // Anyone still without it is asked on onboarding.
+    expect(read('src/app/onboarding/page.tsx')).toMatch(/needsAgreement=\{needsTermsAgreement\(user\.user_metadata\)\}/);
+    expect(read('src/app/onboarding/OnboardingForm.tsx')).toMatch(/updateUser\(\{\s*data:\s*termsAgreementData\(\)/);
   });
 });
