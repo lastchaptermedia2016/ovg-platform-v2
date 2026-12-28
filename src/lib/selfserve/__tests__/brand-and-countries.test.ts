@@ -12,6 +12,14 @@ describe('self-serve brand', () => {
     expect(platformSelfServeBrand().name).toBe(brandName());
   });
 
+  it("shows the platform's mark, which needs no light plate behind it", () => {
+    expect(platformSelfServeBrand().logo).toEqual({
+      src: PLATFORM_BRAND.logo.mark.src,
+      alt: PLATFORM_BRAND.logo.alt,
+      remote: false,
+    });
+  });
+
   it("takes the direct reseller's name, colour and logo", () => {
     const brand = selfServeBrandFromReseller({
       name: 'Acme Voice',
@@ -27,7 +35,7 @@ describe('self-serve brand', () => {
   it('fills gaps from the platform brand', () => {
     const brand = selfServeBrandFromReseller({ name: 'Acme Voice', logo_url: 'http://insecure/logo.png', branding_colors: null, branding: null });
     expect(brand.accentColor).toBe(PLATFORM_BRAND.colors.accent);
-    expect(brand.logo).toMatchObject({ src: PLATFORM_BRAND.logo.src, remote: false, alt: 'Acme Voice' });
+    expect(brand.logo).toMatchObject({ src: PLATFORM_BRAND.logo.mark.src, remote: false, alt: 'Acme Voice' });
   });
 });
 

@@ -14,7 +14,7 @@ import {
 } from "@/config/widget-plans";
 import { HomeBackdrop } from "./HomeBackdrop";
 import { HomeHeader } from "./HomeHeader";
-import { BrandLogo, BrandWordmark } from "./BrandMark";
+import { BrandLockup, BrandLogo } from "./BrandMark";
 import { withPlan } from "@/lib/selfserve/plan-param";
 
 /**
@@ -93,8 +93,7 @@ function Hero() {
 
   return (
     <section className="flex min-h-[calc(100vh-5rem)] flex-col items-center justify-center px-4 py-16 text-center sm:px-8">
-      <BrandLogo size={112} preload />
-      <BrandWordmark className="mt-5 text-2xl sm:text-3xl" />
+      <BrandLockup width={240} preload />
       <h1 className="mt-6 max-w-3xl text-4xl font-bold leading-tight drop-shadow-lg sm:text-5xl md:text-6xl">
         {tagline}
       </h1>

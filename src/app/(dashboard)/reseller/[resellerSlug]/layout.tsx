@@ -4,6 +4,11 @@ import { createClient } from "@/lib/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { BrandingFooter } from "@/components/reseller/BrandingFooter";
 import { ResellerLayoutClient } from "./layout-client";
+import type { Metadata } from "next";
+import { platformIcons } from "@/lib/branding/platform-metadata";
+
+/** The platform's own surface, so the browser tab shows the platform mark. */
+export const metadata: Metadata = { icons: platformIcons() };
 
 // Production Excellence: Critical Security - Server-side Authorization Check
 async function verifyResellerAccess(resellerSlug: string) {

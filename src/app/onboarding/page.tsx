@@ -5,6 +5,7 @@ import { PLATFORM_BRAND } from '@/config/platform-brand';
 import SelfServeShell from '@/components/selfserve/SelfServeShell';
 import { loadCheckoutCountries } from '@/lib/billing/checkout-countries';
 import { countryOptions, defaultSignupCountry } from '@/lib/selfserve/countries';
+import { platformIcons } from '@/lib/branding/platform-metadata';
 import { loadSelfServeBrand } from '@/lib/selfserve/direct-brand';
 import { getOnboardingState } from '@/lib/selfserve/onboarding-state';
 import { parsePlanParam, withPlan } from '@/lib/selfserve/plan-param';
@@ -16,6 +17,7 @@ export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Set up your assistant',
+  icons: platformIcons(),
 };
 
 const LIST_LOCALE = 'en';

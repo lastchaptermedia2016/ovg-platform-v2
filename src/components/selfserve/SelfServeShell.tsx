@@ -49,7 +49,7 @@ export default function SelfServeShell({
 
 function SelfServeLogo({ brand, size }: { brand: SelfServeBrand; size: number }) {
   const { logo } = brand;
-  const frame = `inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl ${logo.onPlate ? 'bg-white shadow' : ''}`;
+  const frame = 'inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl';
 
   if (logo.remote) {
     return (

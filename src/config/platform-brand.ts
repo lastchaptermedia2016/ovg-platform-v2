@@ -10,23 +10,36 @@
 // tenant widget config) and nothing here overrides it.
 // ──────────────────────────────────────────────
 
-/**
- * How the logo artwork is drawn, so the page can place it legibly on any
- * background without editing the file itself:
- * - `light`: dark artwork on its own light background (shown on a light plate)
- * - `dark`: light artwork meant for dark backgrounds
- * - `transparent`: artwork with a transparent background that reads on dark
- */
-export type LogoArtwork = 'light' | 'dark' | 'transparent';
-
-export interface PlatformLogo {
+/** One image file under /public, with its intrinsic pixel size. */
+export interface BrandImage {
   /** Path under /public. */
   src: string;
-  /** Intrinsic pixel size of the file. */
   width: number;
   height: number;
+}
+
+/**
+ * The platform's logo set. Every piece is drawn for the background it sits on,
+ * so pages place it directly, with no plate or filter behind it. The files are
+ * built from the master artwork (gold brain above the wordmark) and live in
+ * public/brand.
+ */
+export interface PlatformLogo {
   alt: string;
-  artwork: LogoArtwork;
+  /** The gold brain on its own: square, see-through. Header, footer, sign-up. */
+  mark: BrandImage;
+  /** The brain above the wordmark, "Lastchapter" light and "AI" red, for dark backgrounds. */
+  lockupOnDark: BrandImage;
+  /** The same lockup with "Lastchapter" in black, for light backgrounds such as emails and documents. */
+  lockupOnLight: BrandImage;
+  icons: {
+    /** Browser tab icons, smallest first. */
+    tab: BrandImage[];
+    /** Home-screen icon on a solid background (iOS fills see-through areas with black). */
+    apple: BrandImage;
+  };
+  /** The link-preview card (Open Graph), 1200x630. */
+  socialCard: BrandImage;
 }
 
 export interface PlatformBrand {
@@ -37,13 +50,13 @@ export interface PlatformBrand {
   description: string;
   logo: PlatformLogo;
   colors: {
-    /** Near-black from the logo strokes. */
+    /** Near-black, for text on light surfaces. */
     ink: string;
-    /** Red from the logo nodes and the "AI" in the wordmark. */
+    /** Red from the "AI" in the wordmark. */
     accent: string;
-    /** White from the logo background. */
+    /** White, for the wordmark's lead word on dark surfaces. */
     paper: string;
-    /** Soft gold for the glass panels' hairline (shown at low strength, see lib/branding/theme.ts). */
+    /** Soft gold from the logo mark, for the glass panels' hairline (shown at low strength, see lib/branding/theme.ts). */
     border: string;
   };
   /** The picture behind the homepage and the self-serve pages' glass, from /public. */
@@ -95,11 +108,18 @@ export const PLATFORM_BRAND: PlatformBrand = {
   description:
     'Lastchapter AI adds a voice and chat assistant to your website that knows your business, answers questions and hands over to you when a person is needed.',
   logo: {
-    src: '/brand/lastchapter-ai-logo.png',
-    width: 1024,
-    height: 1024,
     alt: 'Lastchapter AI',
-    artwork: 'light',
+    mark: { src: '/brand/lastchapter-ai-mark.png', width: 512, height: 512 },
+    lockupOnDark: { src: '/brand/lastchapter-ai-logo-on-dark.png', width: 800, height: 687 },
+    lockupOnLight: { src: '/brand/lastchapter-ai-logo-on-light.png', width: 800, height: 687 },
+    icons: {
+      tab: [
+        { src: '/brand/lastchapter-ai-icon-32.png', width: 32, height: 32 },
+        { src: '/brand/lastchapter-ai-icon-192.png', width: 192, height: 192 },
+      ],
+      apple: { src: '/brand/lastchapter-ai-apple-icon.png', width: 180, height: 180 },
+    },
+    socialCard: { src: '/brand/lastchapter-ai-social.png', width: 1200, height: 630 },
   },
   colors: {
     ink: '#121318',
@@ -159,4 +179,10 @@ export function platformWordmarkParts(
 /** The built-in assistant's name, e.g. "Hannah". */
 export function assistantName(brand: PlatformBrand = PLATFORM_BRAND): string {
   return brand.assistant.name;
+}
+
+/** Every image file in the logo set, for checks that each one exists. */
+export function platformLogoImages(brand: PlatformBrand = PLATFORM_BRAND): BrandImage[] {
+  const { mark, lockupOnDark, lockupOnLight, icons, socialCard } = brand.logo;
+  return [mark, lockupOnDark, lockupOnLight, ...icons.tab, icons.apple, socialCard];
 }

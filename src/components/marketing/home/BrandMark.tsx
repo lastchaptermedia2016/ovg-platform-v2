@@ -2,38 +2,63 @@ import Image from "next/image";
 import { PLATFORM_BRAND, brandName, type PlatformBrand } from "@/config/platform-brand";
 
 interface BrandMarkProps {
-  /** Rendered size of the logo in CSS pixels (it is square). */
+  /** Rendered size of the mark in CSS pixels (it is square). */
   size: number;
-  /** Show the text wordmark beside the logo. */
+  /** Show the text wordmark beside the mark. */
   withWordmark?: boolean;
-  /** Preload the logo, for the copy that is visible on first paint. */
+  /** Preload the image, for the copy that is visible on first paint. */
   preload?: boolean;
   brand?: PlatformBrand;
 }
 
 /**
- * The platform logo, placed so it stays legible on the dark homepage. Artwork
- * drawn on a light background sits on a plate of the brand's paper colour
- * (its own background); dark or transparent artwork sits directly on the page.
+ * The gold brain on its own. The file is see-through and drawn for dark
+ * backgrounds, so it sits directly on the page.
  */
 export function BrandLogo({ size, preload = false, brand = PLATFORM_BRAND }: Omit<BrandMarkProps, "withWordmark">) {
-  const { logo, colors } = brand;
-  const onPlate = logo.artwork === "light";
+  const { mark, alt } = brand.logo;
 
   return (
-    <span
-      className={`inline-flex shrink-0 items-center justify-center overflow-hidden ${onPlate ? "rounded-xl shadow-lg shadow-black/40" : ""}`}
-      style={{ width: size, height: size, backgroundColor: onPlate ? colors.paper : undefined }}
-    >
-      <Image
-        src={logo.src}
-        alt={logo.alt}
-        width={size}
-        height={size}
-        preload={preload}
-        className="h-full w-full object-contain"
-      />
-    </span>
+    <Image
+      src={mark.src}
+      alt={alt}
+      width={size}
+      height={size}
+      preload={preload}
+      className="shrink-0 object-contain"
+      style={{ width: size, height: size }}
+    />
+  );
+}
+
+/**
+ * The full logo, brain above the wordmark, in its dark-background version
+ * ("Lastchapter" light, "AI" red).
+ */
+export function BrandLockup({
+  width,
+  preload = false,
+  className = "",
+  brand = PLATFORM_BRAND,
+}: {
+  /** Rendered width in CSS pixels; the height follows the file's proportions. */
+  width: number;
+  preload?: boolean;
+  className?: string;
+  brand?: PlatformBrand;
+}) {
+  const { lockupOnDark, alt } = brand.logo;
+  const height = Math.round((width * lockupOnDark.height) / lockupOnDark.width);
+
+  return (
+    <Image
+      src={lockupOnDark.src}
+      alt={alt}
+      width={width}
+      height={height}
+      preload={preload}
+      className={`h-auto max-w-full ${className}`}
+    />
   );
 }
 
