@@ -1,0 +1,187 @@
+"""Phase 1 latency spike: a throwaway phone agent for a pretend hardware store.
+
+Run:  python agent.py dev        (VOICE=orpheus, the default)
+      VOICE=aura2 python agent.py dev
+
+Not imported by the Next.js app. See README.md.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import time
+import uuid
+from pathlib import Path
+from typing import Annotated, TextIO
+
+from dotenv import load_dotenv
+from livekit.agents import (
+    Agent,
+    AgentServer,
+    AgentSession,
+    ConversationItemAddedEvent,
+    JobContext,
+    JobProcess,
+    RunContext,
+    TurnHandlingOptions,
+    cli,
+    function_tool,
+    inference,
+    tts,
+)
+from livekit.agents.llm import ChatMessage
+from livekit.plugins import groq, silero
+
+from latency_log import LOG_MARKER, to_line, write_record
+from tts_tokenizer import TtsSentenceTokenizer
+
+load_dotenv()
+
+HERE = Path(__file__).parent
+LOG_DIR = HERE / "logs"
+PRODUCTS: list[dict[str, object]] = json.loads((HERE / "products.json").read_text(encoding="utf-8"))
+VOICE = os.environ.get("VOICE", "orpheus").strip().lower()
+if VOICE not in ("orpheus", "aura2"):
+    raise SystemExit("VOICE must be orpheus or aura2")
+
+logger = logging.getLogger("phone-latency")
+
+
+def _record(stream: TextIO, record: dict[str, object]) -> None:
+    # The file is for laptop runs; the log line is for LiveKit Cloud runs,
+    # where `lk agent logs` is the only way to get the numbers back.
+    write_record(stream, record)
+    logger.info("%s%s", LOG_MARKER, to_line(record))
+
+INSTRUCTIONS = """You are the phone assistant for Oak Street Hardware, a hardware store.
+You are an AI assistant and you say so if asked.
+Keep every reply to one or two short sentences, the way a person talks on the phone.
+Use lookup_product for any question about a product, price or stock. Never guess a price or a stock level.
+Say prices in rand, for example "eighteen ninety-nine rand".
+You can't take payment or place orders. If someone wants to buy, say the owner will call them back."""
+
+
+def _match(query: str) -> list[dict[str, object]]:
+    words = [w for w in query.lower().split() if len(w) > 2]
+    hits = []
+    for p in PRODUCTS:
+        hay = f"{p['name']} {p['sku']}".lower()
+        if any(w in hay for w in words):
+            hits.append(p)
+    return hits
+
+
+class StoreAgent(Agent):
+    def __init__(self) -> None:
+        super().__init__(instructions=INSTRUCTIONS)
+
+    @function_tool()
+    async def lookup_product(
+        self,
+        context: RunContext,
+        query: Annotated[str, "What the caller asked for, e.g. 'cordless drill'"],
+    ) -> str:
+        """Look up a product's price and stock in the store."""
+        hits = _match(query)
+        if not hits:
+            return "No matching product."
+        return json.dumps(hits)
+
+
+def _make_tts() -> tts.TTS:
+    if VOICE == "aura2":
+        # Aura-2 streams, so it needs no sentence adapter.
+        return inference.TTS("deepgram/aura-2", voice=os.environ.get("AURA_VOICE", "athena"))
+    # Orpheus doesn't stream and rejects text over 200 characters, so wrap it
+    # in a stream adapter that feeds it one short piece at a time.
+    return tts.StreamAdapter(
+        tts=groq.TTS(model="canopylabs/orpheus-v1-english", voice=os.environ.get("ORPHEUS_VOICE", "autumn")),
+        sentence_tokenizer=TtsSentenceTokenizer(),
+    )
+
+
+server = AgentServer()
+
+
+def prewarm(proc: JobProcess) -> None:
+    proc.userdata["vad"] = silero.VAD.load()
+
+
+server.setup_fnc = prewarm
+
+
+@server.rtc_session(agent_name="latency-spike")
+async def entrypoint(ctx: JobContext) -> None:
+    call_id = uuid.uuid4().hex[:12]
+    LOG_DIR.mkdir(exist_ok=True)
+    log_file = (LOG_DIR / f"{time.strftime('%Y%m%d')}-{VOICE}.jsonl").open("a", encoding="utf-8")
+    started = time.time()
+    pending_user: dict[str, float] = {}
+
+    session: AgentSession = AgentSession(
+        stt=inference.STT("deepgram/nova-3", language="en"),
+        llm=groq.LLM(model="openai/gpt-oss-120b", reasoning_effort="low"),
+        tts=_make_tts(),
+        vad=ctx.proc.userdata["vad"],
+        turn_handling=TurnHandlingOptions(
+            turn_detection=inference.TurnDetector(),
+            preemptive_generation={"enabled": True},
+        ),
+    )
+
+    @session.on("conversation_item_added")
+    def _on_item(ev: ConversationItemAddedEvent) -> None:
+        item = ev.item
+        if not isinstance(item, ChatMessage):
+            return
+        m = item.metrics
+        if item.role == "user":
+            pending_user["end_of_turn_delay"] = float(m.get("end_of_turn_delay", -1))
+            pending_user["transcription_delay"] = float(m.get("transcription_delay", -1))
+            return
+        # e2e_latency is LiveKit's own end-of-user-speech to first-agent-audio time.
+        if item.role != "assistant" or "e2e_latency" not in m:
+            return
+        _record(
+            log_file,
+            {
+                "type": "turn",
+                "call": call_id,
+                "voice": VOICE,
+                "t": round(time.time(), 3),
+                "end_of_turn_delay": pending_user.pop("end_of_turn_delay", None),
+                "transcription_delay": pending_user.pop("transcription_delay", None),
+                "llm_ttft": m.get("llm_node_ttft"),
+                "tts_ttfb": m.get("tts_node_ttfb"),
+                "voice_to_voice": m.get("e2e_latency"),
+            },
+        )
+
+    async def _on_shutdown() -> None:
+        usage = session.usage
+        totals = {"llm_input_tokens": 0, "llm_cached_tokens": 0, "llm_output_tokens": 0, "tts_characters": 0}
+        for u in usage.model_usage:
+            if u.type == "llm_usage":
+                totals["llm_input_tokens"] += u.input_tokens
+                totals["llm_cached_tokens"] += u.input_cached_tokens
+                totals["llm_output_tokens"] += u.output_tokens
+            elif u.type == "tts_usage":
+                totals["tts_characters"] += u.characters_count
+        _record(
+            log_file,
+            {"type": "call", "call": call_id, "voice": VOICE, "seconds": round(time.time() - started, 1), **totals},
+        )
+        log_file.close()
+
+    ctx.add_shutdown_callback(_on_shutdown)
+
+    await session.start(agent=StoreAgent(), room=ctx.room)
+    await session.generate_reply(
+        instructions="Greet the caller: say this is Oak Street Hardware's AI assistant and ask how you can help."
+    )
+
+
+if __name__ == "__main__":
+    cli.run_app(server)

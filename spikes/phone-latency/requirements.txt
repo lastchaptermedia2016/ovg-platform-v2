@@ -1,0 +1,2 @@
+livekit-agents[groq,silero]~=1.9.7
+python-dotenv~=1.0
