@@ -8,14 +8,16 @@ Not imported by the Next.js app. See README.md.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import time
 import uuid
 from pathlib import Path
-from typing import Annotated, TextIO
+from typing import TextIO
 
 from dotenv import load_dotenv
+from livekit import rtc
 from livekit.agents import (
     Agent,
     AgentServer,
@@ -33,6 +35,7 @@ from livekit.agents import (
 from livekit.agents.llm import ChatMessage
 from livekit.plugins import groq, silero
 
+from callbacks import CallbackDesk, JsonlCallbackStore, mask_number, sip_caller_number
 from catalog import load_products
 from keyterms import build_keyterms
 from latency_log import LOG_MARKER, to_line, write_record
@@ -44,6 +47,8 @@ load_dotenv()
 
 HERE = Path(__file__).parent
 LOG_DIR = HERE / "logs"
+# Names and phone numbers: personal data, kept out of git and out of the logs.
+CALLBACKS = JsonlCallbackStore(HERE / "callbacks" / "requests.jsonl")
 # The catalog shape phase 2 returns, so a live store can replace this file.
 PRODUCTS = load_products(HERE / "products.json")
 # Brand and product names the speech-to-text should expect to hear.
@@ -75,21 +80,69 @@ Never say it's out of stock and never say the store doesn't carry it. \
 If closest lists a product, ask if they mean that one, by its full name. \
 Otherwise ask them to say the name again or spell the brand.
 Say prices in rand, for example "eighteen ninety-nine rand".
-You can't take payment or place orders. If someone wants to buy, say the owner will call them back."""
+Ask one question at a time: never put two questions in one reply. Don't use dashes or brackets.
+You can't take payment or place orders. When the caller wants to buy, or asks to be called back, take a callback:
+1. Ask for their name.
+2. Find the number to call. First call check_callback_number with use_caller_id true. If it gives a read_back, \
+read it to them and ask if that's the best number to reach them on. If it fails, or they want another number, ask for it.
+3. Call check_callback_number with the number they say, read read_back to them exactly and ask if it's right. \
+If it isn't, ask for it again.
+4. When they say it's right, call save_callback.
+Only once save_callback answers saved true, say the owner will call them back. Never promise a call before that."""
 
 
 class StoreAgent(Agent):
-    def __init__(self) -> None:
+    def __init__(self, desk: CallbackDesk) -> None:
         super().__init__(instructions=INSTRUCTIONS)
+        self._desk = desk
 
     @function_tool()
     async def lookup_product(
         self,
         context: RunContext,
-        query: Annotated[str, "The product words the caller used, brand included, e.g. 'Bosch cordless drill'"],
+        query: str,
     ) -> str:
-        """Look up a product's price and stock in the store."""
+        """Look up a product's price and stock in the store.
+
+        Args:
+            query: The product words the caller used, brand included, e.g. "Bosch cordless drill".
+        """
         return to_tool_json(lookup(PRODUCTS, query))
+
+    @function_tool()
+    async def check_callback_number(
+        self,
+        context: RunContext,
+        phone_number: str,
+        use_caller_id: bool = False,
+    ) -> str:
+        """Check a callback number and get how to read it back to the caller.
+
+        Args:
+            phone_number: The number as the caller said it, e.g. "082 123 4567". Empty when use_caller_id is true.
+            use_caller_id: True to use the number the caller is phoning from.
+        """
+        return json.dumps(self._desk.check_number(phone_number, use_caller_id))
+
+    @function_tool()
+    async def save_callback(
+        self,
+        context: RunContext,
+        caller_name: str,
+        phone_number: str,
+        about: str,
+    ) -> str:
+        """Save a callback request once the caller has confirmed the number.
+
+        Args:
+            caller_name: The caller's name as they gave it.
+            phone_number: The number the caller confirmed after the read-back.
+            about: What the callback is about, e.g. "wants to buy the Bosch GSB 18V drill".
+        """
+        result = self._desk.save(caller_name, phone_number, about)
+        if self._desk.saved is not None and result.get("saved"):
+            logger.info("callback saved: call %s, number %s", self._desk.saved.call_id, mask_number(self._desk.saved.number))
+        return json.dumps(result)
 
 
 def _make_tts() -> tts.TTS:
@@ -181,7 +234,14 @@ async def entrypoint(ctx: JobContext) -> None:
 
     ctx.add_shutdown_callback(_on_shutdown)
 
-    await session.start(agent=StoreAgent(), room=ctx.room)
+    def _caller_number() -> str | None:
+        return sip_caller_number(
+            (p.kind == rtc.ParticipantKind.PARTICIPANT_KIND_SIP, p.attributes)
+            for p in ctx.room.remote_participants.values()
+        )
+
+    desk = CallbackDesk(store=CALLBACKS, call_id=call_id, caller_number=_caller_number)
+    await session.start(agent=StoreAgent(desk), room=ctx.room)
     await session.generate_reply(
         instructions="Greet the caller: say this is Oak Street Hardware's AI assistant and ask how you can help."
     )

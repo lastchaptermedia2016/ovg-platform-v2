@@ -5,3 +5,4 @@ __pycache__/
 secrets.env
 # The repo root ignores .env*; this example holds names only, so track it.
 !.env.example
+callbacks/
