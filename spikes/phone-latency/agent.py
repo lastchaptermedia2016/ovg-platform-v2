@@ -13,6 +13,7 @@ import logging
 import os
 import time
 import uuid
+from collections.abc import AsyncIterable
 from pathlib import Path
 from typing import TextIO
 
@@ -25,14 +26,17 @@ from livekit.agents import (
     ConversationItemAddedEvent,
     JobContext,
     JobProcess,
+    ModelSettings,
     RunContext,
     TurnHandlingOptions,
     cli,
     function_tool,
     inference,
+    llm,
     tts,
 )
 from livekit.agents.llm import ChatMessage
+from livekit.agents.types import FlushSentinel
 from livekit.plugins import groq, silero
 
 from callbacks import CallbackDesk, JsonlCallbackStore, mask_number, sip_caller_number
@@ -40,6 +44,7 @@ from catalog import load_products
 from keyterms import build_keyterms
 from latency_log import LOG_MARKER, to_line, write_record
 from lookup import lookup, to_tool_json
+from spoken_text import SpokenTextJoiner
 from tts_tokenizer import TtsSentenceTokenizer
 from turn_settings import endpointing_from_env
 
@@ -85,9 +90,9 @@ You can't take payment or place orders. When the caller wants to buy, or asks to
 1. Ask for their name.
 2. Find the number to call. First call check_callback_number with use_caller_id true. If it gives a read_back, \
 read it to them and ask if that's the best number to reach them on. If it fails, or they want another number, ask for it.
-3. Call check_callback_number with the number they say, read read_back to them exactly and ask if it's right. \
-If it isn't, ask for it again.
-4. When they say it's right, call save_callback.
+3. Call check_callback_number with the number they say, read read_back to them exactly, ask if it's right \
+and wait for their answer. Don't call save_callback in that same reply.
+4. When they say it's right, call save_callback. If they say it isn't, ask for the number again.
 Only once save_callback answers saved true, say the owner will call them back. Never promise a call before that."""
 
 
@@ -95,6 +100,20 @@ class StoreAgent(Agent):
     def __init__(self, desk: CallbackDesk) -> None:
         super().__init__(instructions=INSTRUCTIONS)
         self._desk = desk
+
+    async def llm_node(
+        self, chat_ctx: llm.ChatContext, tools: list[llm.Tool], model_settings: ModelSettings
+    ) -> AsyncIterable[llm.ChatChunk | str | FlushSentinel]:
+        # Every word the agent says passes here on its way to the voice and
+        # the history, so this is where glued sentences get their space back.
+        joiner = SpokenTextJoiner()
+        async for chunk in Agent.default.llm_node(self, chat_ctx, tools, model_settings):
+            if isinstance(chunk, str):
+                yield joiner.feed(chunk)
+                continue
+            if isinstance(chunk, llm.ChatChunk) and chunk.delta is not None and chunk.delta.content:
+                chunk.delta.content = joiner.feed(chunk.delta.content)
+            yield chunk
 
     @function_tool()
     async def lookup_product(
@@ -145,6 +164,21 @@ class StoreAgent(Agent):
         return json.dumps(result)
 
 
+def count_caller_turns(session: AgentSession, desk: CallbackDesk) -> None:
+    """Tell the desk each time the caller has spoken.
+
+    LiveKit adds the caller's message to the conversation before it runs any
+    tool for the reply, for spoken and typed turns alike, so a number read
+    back earlier counts as answered from then on.
+    """
+
+    def _on_item(ev: ConversationItemAddedEvent) -> None:
+        if isinstance(ev.item, ChatMessage) and ev.item.role == "user":
+            desk.note_caller_turn()
+
+    session.on("conversation_item_added", _on_item)
+
+
 def _make_tts() -> tts.TTS:
     if VOICE == "aura2":
         # Aura-2 streams, so it needs no sentence adapter.
@@ -174,6 +208,14 @@ async def entrypoint(ctx: JobContext) -> None:
     log_file = (LOG_DIR / f"{time.strftime('%Y%m%d')}-{VOICE}.jsonl").open("a", encoding="utf-8")
     started = time.time()
     pending_user: dict[str, float] = {}
+
+    def _caller_number() -> str | None:
+        return sip_caller_number(
+            (p.kind == rtc.ParticipantKind.PARTICIPANT_KIND_SIP, p.attributes)
+            for p in ctx.room.remote_participants.values()
+        )
+
+    desk = CallbackDesk(store=CALLBACKS, call_id=call_id, caller_number=_caller_number)
 
     session: AgentSession = AgentSession(
         stt=inference.STT("deepgram/nova-3", language="en"),
@@ -233,14 +275,8 @@ async def entrypoint(ctx: JobContext) -> None:
         log_file.close()
 
     ctx.add_shutdown_callback(_on_shutdown)
+    count_caller_turns(session, desk)
 
-    def _caller_number() -> str | None:
-        return sip_caller_number(
-            (p.kind == rtc.ParticipantKind.PARTICIPANT_KIND_SIP, p.attributes)
-            for p in ctx.room.remote_participants.values()
-        )
-
-    desk = CallbackDesk(store=CALLBACKS, call_id=call_id, caller_number=_caller_number)
     await session.start(agent=StoreAgent(desk), room=ctx.room)
     await session.generate_reply(
         instructions="Greet the caller: say this is Oak Street Hardware's AI assistant and ask how you can help."

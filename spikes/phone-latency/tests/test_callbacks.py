@@ -103,19 +103,60 @@ def test_save_refuses_a_number_that_was_not_read_back() -> None:
 def test_save_refuses_a_number_other_than_the_one_read_back() -> None:
     d, store = desk()
     d.check_number("082 123 4567", use_caller_id=False)
+    d.note_caller_turn()
     assert d.save("Thandi", "083 999 0000", "Bosch drill")["saved"] is False
+    assert store.saved == []
+
+
+def test_save_in_the_same_reply_as_the_read_back_is_refused() -> None:
+    # The console call: check_callback_number and save_callback in one reply,
+    # before the caller heard the number, let alone said it was right.
+    d, store = desk()
+    d.check_number("082 115 6535", use_caller_id=False)
+    out = d.save("John", "082 115 6535", "Bosch drill")
+    assert out["saved"] is False
+    assert "wait" in str(out["problem"]).lower()
+    assert store.saved == []
+
+
+def test_save_after_the_caller_answers_the_read_back_is_allowed() -> None:
+    d, store = desk()
+    d.check_number("082 115 6535", use_caller_id=False)
+    assert d.save("John", "082 115 6535", "Bosch drill")["saved"] is False
+    d.note_caller_turn()
+    assert d.save("John", "082 115 6535", "Bosch drill") == {"saved": True}
+    assert len(store.saved) == 1
+
+
+def test_a_caller_turn_before_the_read_back_does_not_count() -> None:
+    d, store = desk()
+    d.note_caller_turn()  # the caller saying the number is not them confirming it
+    d.check_number("082 115 6535", use_caller_id=False)
+    assert d.save("John", "082 115 6535", "Bosch drill")["saved"] is False
+    assert store.saved == []
+
+
+def test_a_new_check_replaces_the_number_that_was_read_back() -> None:
+    d, store = desk()
+    d.check_number("082 115 6535", use_caller_id=False)
+    d.note_caller_turn()
+    # The caller corrected it; the new number fails, so the old one may not be saved either.
+    assert d.check_number("082 115", use_caller_id=False)["ok"] is False
+    d.note_caller_turn()
+    assert d.save("John", "082 115 6535", "Bosch drill")["saved"] is False
     assert store.saved == []
 
 
 def test_save_after_read_back_records_the_callback_once() -> None:
     d, store = desk()
     d.check_number("082 123 4567", use_caller_id=False)
+    d.note_caller_turn()
     out = d.save("  Thandi  ", "+27 82 123 4567", "Bosch GSB 18V drill price")
     assert out == {"saved": True}
     assert store.saved == [
         CallbackRequest(call_id="call1", name="Thandi", number="+27821234567", about="Bosch GSB 18V drill price", requested_at=1000.0)
     ]
-    # Saying it again in the same call changes the details, it doesn't add a second callback.
+    # A second save in the same call is recorded too, and the latest is the one that counts.
     d.save("Thandi Mokoena", "082 123 4567", "Bosch drill")
     assert len(store.saved) == 2 and store.saved[-1].name == "Thandi Mokoena"
     assert d.saved is not None and d.saved.name == "Thandi Mokoena"
@@ -124,6 +165,7 @@ def test_save_after_read_back_records_the_callback_once() -> None:
 def test_save_needs_a_name() -> None:
     d, store = desk()
     d.check_number("082 123 4567", use_caller_id=False)
+    d.note_caller_turn()
     assert d.save("  ", "082 123 4567", "drill")["saved"] is False
     assert store.saved == []
 

@@ -123,7 +123,13 @@ class JsonlCallbackStore:
 
 
 class CallbackDesk:
-    """The two steps the agent's callback tools go through, for one call."""
+    """The two steps the agent's callback tools go through, for one call.
+
+    A number can only be saved once the caller has had a turn to answer its
+    read-back. The agent tells the desk when each caller turn ends
+    (note_caller_turn), so a save in the same reply as the read-back, before
+    the caller has said anything, is refused however the model words it.
+    """
 
     def __init__(
         self,
@@ -138,9 +144,17 @@ class CallbackDesk:
         self._caller_number = caller_number
         self._clock = clock
         self._read_back: str | None = None
+        self._caller_turns = 0
+        self._read_back_at_turn = 0
         self.saved: CallbackRequest | None = None
 
+    def note_caller_turn(self) -> None:
+        """The caller finished speaking: whatever was read back before this has been answered."""
+        self._caller_turns += 1
+
     def check_number(self, phone_number: str, use_caller_id: bool) -> dict[str, object]:
+        # Whatever was read back before no longer stands, even if this number fails.
+        self._read_back = None
         if use_caller_id:
             number: str | None = self._caller_number()
             if number is None:
@@ -154,6 +168,7 @@ class CallbackDesk:
                 "Ask the caller to say it again.",
             }
         self._read_back = number
+        self._read_back_at_turn = self._caller_turns
         return {"ok": True, "read_back": spoken_number(number)}
 
     def save(self, caller_name: str, phone_number: str, about: str) -> dict[str, object]:
@@ -165,6 +180,12 @@ class CallbackDesk:
             return {
                 "saved": False,
                 "problem": "Read the number back with check_callback_number and let the caller confirm it first.",
+            }
+        if self._caller_turns <= self._read_back_at_turn:
+            return {
+                "saved": False,
+                "problem": "The caller hasn't answered the read-back yet. Read the number to them, "
+                "ask if it's right and wait for their answer before you call save_callback.",
             }
         request = CallbackRequest(
             call_id=self._call_id,
