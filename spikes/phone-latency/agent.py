@@ -64,13 +64,24 @@ if VOICE not in ("orpheus", "aura2"):
     raise SystemExit("VOICE must be orpheus or aura2")
 
 logger = logging.getLogger("phone-latency")
+# The timing records are what this spike exists for, so they don't depend on
+# the worker's level (LIVEKIT_LOG_LEVEL, info by default on LiveKit Cloud).
+logger.setLevel(logging.INFO)
 
 
 def _record(stream: TextIO, record: dict[str, object]) -> None:
-    # The file is for laptop runs; the log line is for LiveKit Cloud runs,
-    # where `lk agent logs` is the only way to get the numbers back.
-    write_record(stream, record)
+    """Keep one timing record: as a log line, and in the local file.
+
+    On LiveKit Cloud the log line is the copy that counts. Cloud collects each
+    job's log records per session (Agent insights), and `lk analytics session
+    logs` gets them back. The file stays in the container, so it's only read on
+    laptop runs, and a failed write there mustn't cost the log line.
+    """
     logger.info("%s%s", LOG_MARKER, to_line(record))
+    try:
+        write_record(stream, record)
+    except (OSError, ValueError) as err:
+        logger.warning("couldn't write the local latency file: %s", type(err).__name__)
 
 INSTRUCTIONS = """You are the phone assistant for Oak Street Hardware, a hardware store.
 You are an AI assistant and you say so if asked.

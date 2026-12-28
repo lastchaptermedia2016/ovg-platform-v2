@@ -83,8 +83,39 @@ The CLI writes a Dockerfile if there isn't one. To switch to Aura-2, change
 command for this in your CLI version). If the deploy log says a `LIVEKIT_`
 value is missing, add those three to `secrets.env` too.
 
-Get the numbers back with `lk agent logs > logs\cloud.jsonl`. The parser
-picks out the `LATENCY` lines and skips the rest.
+To redeploy after a code change, from this folder (it reads `livekit.toml`):
+
+```
+lk agent deploy
+```
+
+To change only secrets, `lk agent update-secrets --secrets-file secrets.env`
+updates them and restarts the agent.
+
+### Getting the numbers back from LiveKit Cloud
+
+`lk agent logs` won't have them. On LiveKit Cloud each call's job writes its
+log to its own file, which Cloud collects into that session's Agent insights.
+`lk agent logs` only streams the worker server's own lines (registering,
+receiving jobs), so it never shows a `LATENCY` line. Agent observability has to
+be on in the project's settings, and the logs are kept for 30 days.
+
+Get them per call, with the CLI signed in as a project admin (CLI 3.0 or later):
+
+```
+lk analytics session list --since 24h --room call-
+lk analytics session logs RM_xxxxxxxx --json --limit 1000 > logs\cloud-1.json
+python latency_log.py logs\cloud-1.json logs\cloud-2.json
+```
+
+`session list` gives each call's session ID (`RM_...`). Save one file per call.
+The dashboard's Download data on a session gives a zip whose `logs.json` the
+parser also reads. Pass only the cloud files, so laptop runs don't mix in.
+The first lines of the output say how many records each file held: check them
+against the calls you made.
+
+The saved files hold the room name, which includes the caller's number. Keep
+them out of git (`logs/` is ignored) and don't paste whole lines anywhere.
 
 ## Tests
 
@@ -94,7 +125,7 @@ python -m pytest
 
 ## Reading the log
 
-Each call appends to `logs/<date>-<voice>.jsonl` on a laptop run, and writes the same records as `LATENCY` lines in the worker log. It holds timings and counts
+Each call appends to `logs/<date>-<voice>.jsonl` on a laptop run, and writes the same records as `LATENCY` lines in its log. It holds timings and counts
 only: no words from the call and no phone numbers.
 
 - `turn` lines: `end_of_turn_delay`, `transcription_delay`, `llm_ttft` (first
@@ -109,6 +140,11 @@ Print the results table:
 python latency_log.py
 ```
 
+With no paths it reads every `logs/*.jsonl`. It prints the gate table, then a
+step table with the median and slowest time of each step (end of turn,
+transcription, LLM first token, TTS first audio, voice to voice), so you can
+see which step makes a turn slow. A record found in two files counts once.
+
 Exit gate: median voice to voice under 1.5 s and p90 under 2.2 s. If Orpheus
 fails and Aura-2 passes, Aura-2 becomes the default voice.
 
@@ -120,7 +156,7 @@ fails and Aura-2 passes, Aura-2 becomes the default voice.
 4. Make 10 calls of about a minute each. In each, ask about all three products, ask one off-topic question, and interrupt the agent once.
 5. Mix it up: ask for a price, ask what's out of stock, ask for a product the store doesn't have.
 6. Switch `VOICE` to `aura2`, wait for the agent to restart, and make the same 10 calls.
-7. Save `lk agent logs` to `logs\cloud.jsonl`, run `python latency_log.py` and copy the table.
+7. Save each call's logs with `lk analytics session logs` (see "Getting the numbers back from LiveKit Cloud"), run `python latency_log.py` on those files only and copy both tables.
 8. Fill in the results table below from it.
 9. Note anything that felt wrong even when the numbers passed: talking over you, cut-off words, odd prices.
 10. Send me the table and notes. Don't send the log files or recordings.

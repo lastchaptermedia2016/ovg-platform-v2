@@ -3,6 +3,14 @@
 One JSON object per line. Only timings and counts are written: never what the
 caller or agent said, and never a phone number.
 
+Records come back in three shapes, and the reader takes all of them:
+  - bare, one per line: the laptop file logs/<date>-<voice>.jsonl
+  - inside a log line, after "LATENCY ": the console's text log
+  - as a string inside JSON: LiveKit Cloud's job log lines, where the record is
+    escaped inside "message", and `lk analytics session logs --json` or the
+    Agent insights download, which can span many lines
+The same record read from two files counts once.
+
 Record types:
   {"type": "turn", "call": id, "voice": "orpheus"|"aura2", "t": unix,
    "end_of_turn_delay": s, "transcription_delay": s,
@@ -19,7 +27,7 @@ import math
 import statistics
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterable, TextIO
+from typing import Iterable, Iterator, TextIO
 
 
 LOG_MARKER = "LATENCY "
@@ -34,10 +42,64 @@ def write_record(stream: TextIO, record: dict[str, object]) -> None:
     stream.flush()
 
 
-def _extract_json(line: str) -> str:
-    """Accept a bare JSON line, or a worker log line carrying `LATENCY {...}`."""
-    i = line.find(LOG_MARKER + "{")
-    return line[i + len(LOG_MARKER) :] if i >= 0 else line
+_DECODER = json.JSONDecoder()
+STEPS = (
+    ("end_of_turn_delay", "End of turn"),
+    ("transcription_delay", "Transcription"),
+    ("llm_ttft", "LLM first token"),
+    ("tts_ttfb", "TTS first audio"),
+    ("voice_to_voice", "Voice to voice"),
+)
+
+
+def _is_record(value: object) -> bool:
+    return isinstance(value, dict) and value.get("type") in ("turn", "call")
+
+
+def _records_in_string(text: str) -> Iterator[dict[str, object]]:
+    """Each `LATENCY {...}` record in a piece of text, whatever surrounds it."""
+    start = 0
+    while (i := text.find(LOG_MARKER + "{", start)) >= 0:
+        start = i + len(LOG_MARKER)
+        try:
+            value, end = _DECODER.raw_decode(text, start)
+        except json.JSONDecodeError:
+            continue
+        start = end
+        if _is_record(value):
+            yield value
+
+
+def _records_in_json(value: object) -> Iterator[dict[str, object]]:
+    """Each record in a parsed JSON value: the value itself, or a LATENCY string anywhere inside it."""
+    if _is_record(value):
+        yield value  # type: ignore[misc]
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _records_in_json(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _records_in_json(item)
+    elif isinstance(value, str):
+        yield from _records_in_string(value)
+
+
+def records_in(text: str) -> list[dict[str, object]]:
+    """The timing records in a log file's text, or in one of its lines."""
+    try:
+        return list(_records_in_json(json.loads(text)))
+    except json.JSONDecodeError:
+        pass
+    out: list[dict[str, object]] = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            out.extend(_records_in_json(json.loads(line)))
+        except json.JSONDecodeError:
+            out.extend(_records_in_string(line))
+    return out
 
 
 def _p90(values: list[float]) -> float:
@@ -61,6 +123,8 @@ class VoiceSummary:
     output_tokens_per_min: float | None = None
     tts_chars_per_min: float | None = None
     passes_gate: bool | None = None
+    # step -> (turns measured, median, max), in seconds
+    steps: dict[str, tuple[int, float, float]] = field(default_factory=dict)
 
 
 @dataclass
@@ -74,6 +138,7 @@ class _Acc:
     cached_tokens: int = 0
     output_tokens: int = 0
     tts_chars: int = 0
+    steps: dict[str, list[float]] = field(default_factory=dict)
 
 
 GATE_MEDIAN_S = 1.5
@@ -90,26 +155,48 @@ def _num(value: object) -> float | None:
 
 def summarise(lines: Iterable[str]) -> dict[str, VoiceSummary]:
     """Summarise log lines per voice. Bad or unknown lines are skipped."""
+    return summarise_records(r for line in lines for r in records_in(line))
+
+
+def summarise_text(text: str) -> dict[str, VoiceSummary]:
+    """Summarise a whole log file's text per voice."""
+    return summarise_records(records_in(text))
+
+
+def _key(rec: dict[str, object]) -> str | None:
+    """What makes a record the same record when two files both hold it.
+
+    The agent stamps every turn with its time and every call record is one per
+    call. Records without those (hand-made ones) are never merged.
+    """
+    if rec.get("type") == "call" or "t" in rec:
+        return to_line(dict(sorted(rec.items())))
+    return None
+
+
+def summarise_records(records: Iterable[dict[str, object]]) -> dict[str, VoiceSummary]:
+    """Summarise timing records per voice. Bad records and repeats are skipped."""
     accs: dict[str, _Acc] = {}
-    for line in lines:
-        line = _extract_json(line.strip())
-        if not line:
-            continue
-        try:
-            rec = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if not isinstance(rec, dict):
-            continue
+    seen: set[str] = set()
+    for rec in records:
+        key = _key(rec)
+        if key is not None:
+            if key in seen:
+                continue
+            seen.add(key)
         voice = rec.get("voice")
         if not isinstance(voice, str) or not voice:
             continue
         acc = accs.setdefault(voice, _Acc())
         if rec.get("type") == "turn":
-            for key, bucket in (("voice_to_voice", acc.v2v), ("llm_ttft", acc.ttft), ("tts_ttfb", acc.ttfb)):
-                v = _num(rec.get(key))
+            for key_, bucket in (("voice_to_voice", acc.v2v), ("llm_ttft", acc.ttft), ("tts_ttfb", acc.ttfb)):
+                v = _num(rec.get(key_))
                 if v is not None:
                     bucket.append(v)
+            for step, _ in STEPS:
+                v = _num(rec.get(step))
+                if v is not None:
+                    acc.steps.setdefault(step, []).append(v)
         elif rec.get("type") == "call":
             seconds = _num(rec.get("seconds"))
             if seconds is None or seconds == 0:
@@ -138,6 +225,11 @@ def summarise(lines: Iterable[str]) -> dict[str, VoiceSummary]:
             s.cached_tokens_per_min = acc.cached_tokens / minutes
             s.output_tokens_per_min = acc.output_tokens / minutes
             s.tts_chars_per_min = acc.tts_chars / minutes
+        s.steps = {
+            step: (len(values), statistics.median(values), max(values))
+            for step, _ in STEPS
+            if (values := acc.steps.get(step))
+        }
         out[voice] = s
     return out
 
@@ -161,6 +253,25 @@ def render_table(summaries: dict[str, VoiceSummary]) -> str:
     return "\n".join(rows)
 
 
+def render_steps(summaries: dict[str, VoiceSummary]) -> str:
+    """Median and slowest time of each step of a turn, to show which step is slow."""
+    rows = ["| Voice | Step | Turns | Median | Max |", "|---|---|---|---|---|"]
+    for s in summaries.values():
+        for step, label in STEPS:
+            if step in s.steps:
+                n, median, worst = s.steps[step]
+                rows.append(f"| {s.voice} | {label} | {n} | {_fmt(median, ' s')} | {_fmt(worst, ' s')} |")
+    return "\n".join(rows)
+
+
+def read_log(path: Path) -> str:
+    """A log file's text. PowerShell's `>` saves UTF-16 with a byte order mark; cmd saves UTF-8."""
+    raw = path.read_bytes()
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return raw.decode("utf-16")
+    return raw.decode("utf-8-sig")
+
+
 def main(argv: list[str] | None = None) -> int:
     import sys
 
@@ -168,10 +279,19 @@ def main(argv: list[str] | None = None) -> int:
     if not paths:
         print("No log files found. Pass paths, or run from the folder that holds logs/.")
         return 1
-    lines: list[str] = []
+    records: list[dict[str, object]] = []
     for p in paths:
-        lines.extend(Path(p).read_text(encoding="utf-8").splitlines())
-    print(render_table(summarise(lines)))
+        found = records_in(read_log(Path(p)))
+        print(f"{p}: {len(found)} record{'' if len(found) == 1 else 's'}")
+        records.extend(found)
+    summaries = summarise_records(records)
+    if not summaries:
+        print("No LATENCY records in these files.")
+        return 1
+    print()
+    print(render_table(summaries))
+    print()
+    print(render_steps(summaries))
     return 0
 
 

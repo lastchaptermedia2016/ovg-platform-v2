@@ -133,3 +133,51 @@ async def test_a_no_to_the_read_back_tells_the_model_not_to_read_it_again() -> N
 def test_instructions_say_to_wait_for_the_callers_answer_before_saving() -> None:
     assert "and stop there. Don't call save_callback in that same reply." in INSTRUCTIONS
     assert "never answer it yourself" in INSTRUCTIONS
+
+
+def test_latency_records_reach_the_log_when_the_worker_keeps_only_warnings(monkeypatch) -> None:
+    # A deployed worker sets the root level from LIVEKIT_LOG_LEVEL (info by default).
+    # The timing records are the point of the spike, so they mustn't depend on it.
+    import io
+    import logging
+
+    import agent
+
+    seen: list[str] = []
+
+    class _Keep(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            seen.append(record.getMessage())
+
+    root = logging.getLogger()
+    handler = _Keep()
+    monkeypatch.setattr(root, "level", logging.WARNING)
+    root.addHandler(handler)
+    try:
+        agent._record(io.StringIO(), {"type": "turn", "call": "c", "voice": "orpheus", "voice_to_voice": 1.2})
+    finally:
+        root.removeHandler(handler)
+    assert seen == ['LATENCY {"type":"turn","call":"c","voice":"orpheus","voice_to_voice":1.2}']
+
+
+def test_a_latency_record_is_logged_even_if_the_file_write_fails() -> None:
+    import io
+    import logging
+
+    import agent
+
+    seen: list[str] = []
+
+    class _Keep(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            seen.append(record.getMessage())
+
+    closed = io.StringIO()
+    closed.close()
+    handler = _Keep()
+    logging.getLogger().addHandler(handler)
+    try:
+        agent._record(closed, {"type": "call", "call": "c", "voice": "orpheus", "seconds": 60})
+    finally:
+        logging.getLogger().removeHandler(handler)
+    assert seen and seen[0].startswith("LATENCY ")
