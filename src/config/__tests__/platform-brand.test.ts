@@ -2,14 +2,28 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { isValidHexColor } from '@/lib/colors';
-import { PLATFORM_BRAND, assistantName, brandName, mailtoHref, platformWordmarkParts, whatsappHref } from '../platform-brand';
+import {
+  PLATFORM_BRAND,
+  assistantName,
+  brandName,
+  mailtoHref,
+  platformLogoImages,
+  platformWordmarkParts,
+  whatsappHref,
+} from '../platform-brand';
 
 const PUBLIC_DIR = join(process.cwd(), 'public');
 
-/** Reads width and height from a PNG file's IHDR chunk. */
-function pngSize(path: string): { width: number; height: number } {
+/** Reads size and colour type from a PNG file's IHDR chunk. */
+function pngInfo(path: string): { size: { width: number; height: number }; hasAlpha: boolean } {
   const bytes = readFileSync(path);
-  return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+  expect(bytes.subarray(1, 4).toString('ascii'), path).toBe('PNG');
+  // IHDR colour type: 4 is grey with alpha, 6 is RGB with alpha.
+  const colourType = bytes.readUInt8(25);
+  return {
+    size: { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) },
+    hasAlpha: colourType === 4 || colourType === 6,
+  };
 }
 
 describe('PLATFORM_BRAND', () => {
@@ -28,14 +42,31 @@ describe('PLATFORM_BRAND', () => {
     }
   });
 
-  it('points at a logo file that exists with the declared size', () => {
-    const { logo } = PLATFORM_BRAND;
-    expect(logo.src.startsWith('/')).toBe(true);
-    const file = join(PUBLIC_DIR, logo.src);
-    expect(existsSync(file)).toBe(true);
-    if (logo.src.endsWith('.png')) {
-      expect(pngSize(file)).toEqual({ width: logo.width, height: logo.height });
+  it('points at logo files that exist with their declared sizes', () => {
+    for (const image of platformLogoImages()) {
+      expect(image.src.startsWith('/brand/')).toBe(true);
+      const file = join(PUBLIC_DIR, image.src);
+      expect(existsSync(file), image.src).toBe(true);
+      expect(pngInfo(file).size, image.src).toEqual({ width: image.width, height: image.height });
     }
+  });
+
+  it('draws the mark and the lockups on a see-through background, with no plate needed', () => {
+    const { mark, lockupOnDark, lockupOnLight, icons } = PLATFORM_BRAND.logo;
+    for (const image of [mark, lockupOnDark, lockupOnLight, ...icons.tab]) {
+      expect(pngInfo(join(PUBLIC_DIR, image.src)).hasAlpha, image.src).toBe(true);
+    }
+  });
+
+  it('keeps the mark and every icon square', () => {
+    const { mark, icons } = PLATFORM_BRAND.logo;
+    for (const image of [mark, ...icons.tab, icons.apple]) {
+      expect(image.width, image.src).toBe(image.height);
+    }
+  });
+
+  it('sizes the social preview card as link previews expect', () => {
+    expect(PLATFORM_BRAND.logo.socialCard).toMatchObject({ width: 1200, height: 630 });
   });
 
   it('uses site-relative routes so a domain change needs no edit', () => {

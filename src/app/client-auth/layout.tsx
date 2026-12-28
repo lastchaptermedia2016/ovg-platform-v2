@@ -1,7 +1,12 @@
+import type { Metadata } from 'next';
 import type { CSSProperties, ReactNode } from 'react';
 import { PLATFORM_BRAND } from '@/config/platform-brand';
 import { THEME_PORTAL_ID, themeVariables } from '@/lib/branding/theme';
+import { platformIcons } from '@/lib/branding/platform-metadata';
 import { themeFontClasses } from '@/lib/branding/theme-fonts';
+
+/** The platform's own surface, so the browser tab shows the platform mark. */
+export const metadata: Metadata = { icons: platformIcons() };
 
 /**
  * The client login in the Night studio theme. A client reaches this page

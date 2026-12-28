@@ -28,8 +28,6 @@ export interface SelfServeBrand {
   logo: {
     src: string;
     alt: string;
-    /** Draw on a light plate: the artwork is dark on its own light background. */
-    onPlate: boolean;
     /** True for an absolute URL from the database, false for a file under /public. */
     remote: boolean;
   };
@@ -45,9 +43,8 @@ export function platformSelfServeBrand(): SelfServeBrand {
     backdropImage: PLATFORM_BRAND.backdropImage,
     panelBorder: PLATFORM_BRAND.colors.border,
     logo: {
-      src: PLATFORM_BRAND.logo.src,
+      src: PLATFORM_BRAND.logo.mark.src,
       alt: PLATFORM_BRAND.logo.alt,
-      onPlate: PLATFORM_BRAND.logo.artwork === 'light',
       remote: false,
     },
   };
@@ -65,7 +62,7 @@ export function selfServeBrandFromReseller(row: ResellerBrandRow | null): SelfSe
     backdropImage: fallback.backdropImage,
     panelBorder: providerBorderFromRow(row) ?? fallback.panelBorder,
     logo: fromRow.logoUrl
-      ? { src: fromRow.logoUrl, alt: fromRow.name, onPlate: false, remote: true }
+      ? { src: fromRow.logoUrl, alt: fromRow.name, remote: true }
       : { ...fallback.logo, alt: fromRow.name },
   };
 }
