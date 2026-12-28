@@ -28,8 +28,19 @@ reseller**: the reseller whose id is stored in
 reseller console and the pages follow. Anything the reseller leaves empty, or
 everything when the setting is missing, comes from `src/config/platform-brand.ts`.
 
-The terms box links to `PLATFORM_BRAND.legal.terms` and `.privacy` once those
-are set; until then it shows the words without links.
+The terms box links to `PLATFORM_BRAND.legal.terms` and `.privacy`: the
+`/terms` and `/privacy` pages. Their text lives in `src/config/legal/` and the
+sign-up saves `terms_accepted_at` and `terms_version` (`LEGAL_VERSION`) in the
+user's metadata, so change `LEGAL_VERSION` whenever the wording changes.
+
+The pages show a draft notice until every owner detail in
+`src/config/legal/owner.ts` (`LEGAL_OWNER`) is filled in and
+`LEGAL_EFFECTIVE_DATE` is set. The billing numbers they quote
+(`LEGAL_BILLING_RULES`) are checked against the billing migration's seeds by
+`src/config/legal/__tests__/legal.test.ts`, and the provider list in the
+privacy policy is checked against the code. A change to grace, suspension,
+retention or pack validity, or a new provider that receives personal
+information, needs the legal text updated in the same change.
 
 ## Database pieces (migration `20261223190000_selfserve_signup.sql`)
 

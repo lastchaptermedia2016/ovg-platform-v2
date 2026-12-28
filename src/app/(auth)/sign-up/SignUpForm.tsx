@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import CaptchaField from '@/components/auth/CaptchaField';
 import { useCaptcha } from '@/components/auth/useCaptcha';
+import { LEGAL_VERSION } from '@/config/legal/owner';
 import type { WidgetPlanId } from '@/config/widget-plans';
 import { authErrorMessage } from '@/lib/selfserve/signup-errors';
 import { authCallbackUrl, onboardingPath } from '@/lib/selfserve/routes';
@@ -64,6 +65,7 @@ export default function SignUpForm({ plan, initialError, brandName, termsHref, p
         data: {
           full_name: name.trim(),
           terms_accepted_at: new Date().toISOString(),
+          terms_version: LEGAL_VERSION,
           signup_plan: plan,
         },
       },
