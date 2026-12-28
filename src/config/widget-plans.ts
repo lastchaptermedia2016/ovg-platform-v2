@@ -113,6 +113,37 @@ export function formatPlanCount(value: number): string {
   return new Intl.NumberFormat(CURRENCY_LOCALE[CHECKOUT_CURRENCY], { maximumFractionDigits: 0 }).format(value);
 }
 
+/**
+ * How a plan's widget and website allowance reads on a plan card, in one
+ * line. Customers see a widget as their assistant, and websitesPerWidget is
+ * a ceiling, so a plan reads "1 assistant on up to 2 websites" rather than
+ * listing widgets and websites as two separate numbers.
+ */
+export function assistantsAndWebsitesLine(
+  allowances: Pick<WidgetPlanAllowances, 'widgets' | 'websitesPerWidget'>,
+): string {
+  const { widgets, websitesPerWidget } = allowances;
+  for (const [name, value] of [
+    ['widgets', widgets],
+    ['websitesPerWidget', websitesPerWidget],
+  ] as const) {
+    if (!Number.isInteger(value) || value < 1) {
+      throw new RangeError(`${name} must be a whole number of at least 1, got ${value}`);
+    }
+  }
+  const websites =
+    websitesPerWidget === 1 ? '1 website' : `up to ${formatPlanCount(websitesPerWidget)} websites`;
+  return widgets === 1
+    ? `1 assistant on ${websites}`
+    : `${formatPlanCount(widgets)} assistants, each on ${websites}`;
+}
+
+/**
+ * Shown under the plan cards wherever plans are listed: usage is metered per
+ * conversation (each billed once, see metered_conversations), not per message.
+ */
+export const PLAN_USAGE_NOTE = 'We count conversations, not messages.';
+
 /** The lowest monthly price in a currency, for "from ..." copy. */
 export function lowestMonthlyPrice(currency: PlanCurrency, plans: readonly WidgetPlan[] = WIDGET_PLANS): number {
   if (plans.length === 0) throw new RangeError('No widget plans are defined.');

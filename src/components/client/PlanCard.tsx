@@ -13,6 +13,7 @@ import {
   type BillingPlanOption,
 } from '@/lib/billing/client-api';
 import { countryOptions } from '@/lib/selfserve/countries';
+import { PLAN_USAGE_NOTE, assistantsAndWebsitesLine } from '@/config/widget-plans';
 
 /**
  * "Your plan": choose a plan and pay at Paystack's checkout, see when it
@@ -63,8 +64,7 @@ function planLine(plan: BillingPlanOption, currency: string | null): string {
   const parts = [
     `${plan.conversations.toLocaleString()} conversations`,
     plan.voiceMinutes > 0 ? `${plan.voiceMinutes.toLocaleString()} voice minutes` : null,
-    `${plan.widgets} ${plan.widgets === 1 ? 'widget' : 'widgets'}`,
-    `${plan.websitesPerWidget} ${plan.websitesPerWidget === 1 ? 'website' : 'websites'} each`,
+    assistantsAndWebsitesLine(plan),
   ].filter(Boolean);
   return `${formatPrice(plan.amountMinor, currency)} a month · ${parts.join(' · ')}`;
 }
@@ -502,27 +502,30 @@ function PlanList(props: {
   onPick: (plan: BillingPlanOption) => void;
 }) {
   return (
-    <ul className="mt-4 space-y-2">
-      {props.plans
-        .filter((plan) => plan.amountMinor !== null)
-        .map((plan) => (
-          <li
-            key={plan.key}
-            className="flex flex-col gap-2 rounded-xl border border-white/10 bg-black/20 p-3 sm:flex-row sm:items-center sm:justify-between"
-          >
-            <div>
-              <p className="text-sm font-semibold text-zinc-100">{plan.name}</p>
-              <p className="text-xs text-zinc-400">{planLine(plan, props.currency)}</p>
-            </div>
-            {plan.key === props.currentKey ? (
-              <span className="text-xs text-zinc-400">Your plan</span>
-            ) : (
-              <button type="button" className={button} disabled={props.disabled} onClick={() => props.onPick(plan)}>
-                {props.actionLabel}
-              </button>
-            )}
-          </li>
-        ))}
-    </ul>
+    <>
+      <ul className="mt-4 space-y-2">
+        {props.plans
+          .filter((plan) => plan.amountMinor !== null)
+          .map((plan) => (
+            <li
+              key={plan.key}
+              className="flex flex-col gap-2 rounded-xl border border-white/10 bg-black/20 p-3 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div>
+                <p className="text-sm font-semibold text-zinc-100">{plan.name}</p>
+                <p className="text-xs text-zinc-400">{planLine(plan, props.currency)}</p>
+              </div>
+              {plan.key === props.currentKey ? (
+                <span className="text-xs text-zinc-400">Your plan</span>
+              ) : (
+                <button type="button" className={button} disabled={props.disabled} onClick={() => props.onPick(plan)}>
+                  {props.actionLabel}
+                </button>
+              )}
+            </li>
+          ))}
+      </ul>
+      <p className="mt-2 text-xs text-zinc-400">{PLAN_USAGE_NOTE}</p>
+    </>
   );
 }
