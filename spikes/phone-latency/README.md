@@ -8,10 +8,11 @@ Nothing under `src/` imports this folder, and it touches no database.
 
 ## What it runs
 
-- Speech to text: Deepgram Nova-3 through LiveKit Inference (no Deepgram key needed)
-- Brain: Groq `openai/gpt-oss-120b`, reasoning effort low, with one tool, `lookup_product`, that reads `products.json`
+- Speech to text: Deepgram Nova-3 through LiveKit Inference (no Deepgram key needed), told the store's brand and product names ahead of time as key terms, so "Bosch" isn't heard as "posh" (`keyterms.py`)
+- Brain: Groq `openai/gpt-oss-120b`, reasoning effort low, with one tool, `lookup_product`, that reads `products.json`. Its answer always says which case it is: in stock, out of stock, or no match with the closest products, so a misheard name is never answered as out of stock (`lookup.py`)
 - Voice: Groq Orpheus (`canopylabs/orpheus-v1-english`), or Deepgram Aura-2 through LiveKit Inference when `VOICE=aura2`
-- Silero VAD, LiveKit's turn detector and preemptive generation
+- Silero VAD, LiveKit's turn detector and preemptive generation. When the turn detector thinks the caller is mid-sentence, the agent waits at most 1.5 seconds before answering, not LiveKit's 2.5 (`turn_settings.py`)
+- `products.json` uses the same product shape as the platform's store lookup (`src/core/catalog/types.ts`), so a live WooCommerce catalog can replace it without changing the key terms or the lookup
 - Replies are cut into pieces of 200 characters at most before they reach Orpheus, which rejects longer text. Pieces never split a number or a price (`splitter.py`).
 
 ## Setup (Windows, Command Prompt)
@@ -37,6 +38,8 @@ Fill in `.env`. Names only here; the values come from your accounts:
 | `VOICE` | `orpheus` (default) or `aura2` |
 | `ORPHEUS_VOICE` | Optional, default `autumn` |
 | `AURA_VOICE` | Optional, default `athena` |
+| `TURN_MIN_DELAY` | Optional, default `0.3` seconds: the wait when the caller sounds finished |
+| `TURN_MAX_DELAY` | Optional, default `1.5` seconds: the longest wait when the caller sounds mid-sentence. Raise it if callers get cut off |
 
 Then download the turn detector and VAD model files once:
 

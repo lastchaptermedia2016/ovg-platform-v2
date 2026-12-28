@@ -53,7 +53,7 @@ async function searchCatalog(
     return {
       ok: true,
       message: formatCatalogAnswer(query, result),
-      detail: { query, products: result.products },
+      detail: { query, outcome: result.outcome, products: result.products },
     };
   } catch (err) {
     const kind = err instanceof CatalogError ? err.kind : 'unreachable';

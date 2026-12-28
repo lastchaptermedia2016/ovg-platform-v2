@@ -12,6 +12,7 @@ function product(overrides: Partial<CatalogProduct>): CatalogProduct {
     stockStatus: 'in_stock',
     stockQuantity: null,
     permalink: null,
+    brands: [],
     variants: [],
     ...overrides,
   };
@@ -30,15 +31,26 @@ describe('formatPrice', () => {
 });
 
 describe('formatCatalogAnswer', () => {
-  it('says plainly when nothing matches', () => {
-    expect(formatCatalogAnswer('gold taps', { products: [] })).toBe(
-      'I couldn\'t find anything matching "gold taps" in the store.'
+  it('asks for the name again when nothing matches, and never says out of stock', () => {
+    const text = formatCatalogAnswer('posh coatless throw', { outcome: 'no_match', products: [] });
+    expect(text).toBe(
+      'I couldn\'t find "posh coatless throw" in the store. Could you check the name, or spell the brand for me?'
     );
+    expect(text).not.toMatch(/out of stock/i);
+  });
+
+  it('says a found product is sold out when it is', () => {
+    expect(
+      formatCatalogAnswer('drill', {
+        outcome: 'out_of_stock',
+        products: [product({ stockStatus: 'out_of_stock', stockQuantity: 0 })],
+      })
+    ).toBe('I found one match: Drill at R1,299.00, out of stock.');
   });
 
   it('reads price and stock for one product', () => {
     expect(
-      formatCatalogAnswer('drill', { products: [product({ stockQuantity: 12 })] })
+      formatCatalogAnswer('drill', { outcome: 'in_stock', products: [product({ stockQuantity: 12 })] })
     ).toBe('I found one match: Drill at R1,299.00, in stock, 12 available.');
   });
 
@@ -46,7 +58,7 @@ describe('formatCatalogAnswer', () => {
     const products = ['A', 'B', 'C', 'D', 'E'].map((name, i) =>
       product({ id: String(i), name, stockStatus: i === 1 ? 'out_of_stock' : i === 2 ? 'on_backorder' : 'in_stock' })
     );
-    expect(formatCatalogAnswer('x', { products })).toBe(
+    expect(formatCatalogAnswer('x', { outcome: 'in_stock', products })).toBe(
       'I found 5 matches: A at R1,299.00, in stock; B at R1,299.00, out of stock; C at R1,299.00, on backorder; and 2 more.'
     );
   });
@@ -60,7 +72,7 @@ describe('formatCatalogAnswer', () => {
         { id: 'b', label: 'Wood', sku: null, price: '149', stockStatus: 'out_of_stock', stockQuantity: 0 },
       ],
     });
-    expect(formatCatalogAnswer('bits', { products: [p] })).toBe(
+    expect(formatCatalogAnswer('bits', { outcome: 'in_stock', products: [p] })).toBe(
       'I found one match: Bits, available in Metal, sold out in Wood.'
     );
   });

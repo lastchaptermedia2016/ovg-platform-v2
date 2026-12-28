@@ -8,7 +8,6 @@ Not imported by the Next.js app. See README.md.
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 import time
@@ -34,14 +33,22 @@ from livekit.agents import (
 from livekit.agents.llm import ChatMessage
 from livekit.plugins import groq, silero
 
+from catalog import load_products
+from keyterms import build_keyterms
 from latency_log import LOG_MARKER, to_line, write_record
+from lookup import lookup, to_tool_json
 from tts_tokenizer import TtsSentenceTokenizer
+from turn_settings import endpointing_from_env
 
 load_dotenv()
 
 HERE = Path(__file__).parent
 LOG_DIR = HERE / "logs"
-PRODUCTS: list[dict[str, object]] = json.loads((HERE / "products.json").read_text(encoding="utf-8"))
+# The catalog shape phase 2 returns, so a live store can replace this file.
+PRODUCTS = load_products(HERE / "products.json")
+# Brand and product names the speech-to-text should expect to hear.
+KEYTERMS = build_keyterms(PRODUCTS)
+ENDPOINTING = endpointing_from_env(os.environ)
 VOICE = os.environ.get("VOICE", "orpheus").strip().lower()
 if VOICE not in ("orpheus", "aura2"):
     raise SystemExit("VOICE must be orpheus or aura2")
@@ -59,18 +66,16 @@ INSTRUCTIONS = """You are the phone assistant for Oak Street Hardware, a hardwar
 You are an AI assistant and you say so if asked.
 Keep every reply to one or two short sentences, the way a person talks on the phone.
 Use lookup_product for any question about a product, price or stock. Never guess a price or a stock level.
+lookup_product answers with an outcome:
+- in_stock: say the product's full name, its price and that it's in stock. If matched_every_word is false, \
+the caller asked for something slightly different, so name what you found and ask if that's the one they mean.
+- out_of_stock: the store carries it but has none right now. Say so, with the product's full name.
+- no_match: nothing matched what you heard, usually because the line misheard the name. \
+Never say it's out of stock and never say the store doesn't carry it. \
+If closest lists a product, ask if they mean that one, by its full name. \
+Otherwise ask them to say the name again or spell the brand.
 Say prices in rand, for example "eighteen ninety-nine rand".
 You can't take payment or place orders. If someone wants to buy, say the owner will call them back."""
-
-
-def _match(query: str) -> list[dict[str, object]]:
-    words = [w for w in query.lower().split() if len(w) > 2]
-    hits = []
-    for p in PRODUCTS:
-        hay = f"{p['name']} {p['sku']}".lower()
-        if any(w in hay for w in words):
-            hits.append(p)
-    return hits
 
 
 class StoreAgent(Agent):
@@ -81,13 +86,10 @@ class StoreAgent(Agent):
     async def lookup_product(
         self,
         context: RunContext,
-        query: Annotated[str, "What the caller asked for, e.g. 'cordless drill'"],
+        query: Annotated[str, "The product words the caller used, brand included, e.g. 'Bosch cordless drill'"],
     ) -> str:
         """Look up a product's price and stock in the store."""
-        hits = _match(query)
-        if not hits:
-            return "No matching product."
-        return json.dumps(hits)
+        return to_tool_json(lookup(PRODUCTS, query))
 
 
 def _make_tts() -> tts.TTS:
@@ -127,8 +129,10 @@ async def entrypoint(ctx: JobContext) -> None:
         vad=ctx.proc.userdata["vad"],
         turn_handling=TurnHandlingOptions(
             turn_detection=inference.TurnDetector(),
+            endpointing=ENDPOINTING,
             preemptive_generation={"enabled": True},
         ),
+        stt_context_options={"keyterms": KEYTERMS},
     )
 
     @session.on("conversation_item_added")

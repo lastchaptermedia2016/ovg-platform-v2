@@ -33,17 +33,39 @@ export interface CatalogProduct {
   stockStatus: StockStatus;
   stockQuantity: number | null;
   permalink: string | null;
+  /**
+   * Brand names as the store lists them (WooCommerce 9.6+ Brands). Empty when
+   * the store doesn't use brands. The phone agent feeds these to its
+   * speech-to-text as key terms, so callers' brand names are heard right.
+   */
+  brands: string[];
   /** Purchasable options. Empty for a simple product. */
   variants: CatalogVariant[];
 }
 
-export interface CatalogSearchResult {
+/**
+ * Which case a lookup is. The phone agent reports the same three:
+ * - in_stock: something matched and at least one match can be ordered now
+ *   (in stock or on backorder)
+ * - out_of_stock: something matched and every match is sold out
+ * - no_match: nothing matched the words. Never an out-of-stock answer: by
+ *   voice it usually means the name was misheard.
+ */
+export type CatalogLookupOutcome = 'in_stock' | 'out_of_stock' | 'no_match';
+
+/** What a store returns for a search. */
+export interface CatalogProviderResult {
   products: CatalogProduct[];
+}
+
+/** What every channel reads: the products plus which case it is. */
+export interface CatalogSearchResult extends CatalogProviderResult {
+  outcome: CatalogLookupOutcome;
 }
 
 /** Read-only product lookup against one store. */
 export interface CatalogProvider {
-  searchProducts(query: string, limit: number): Promise<CatalogSearchResult>;
+  searchProducts(query: string, limit: number): Promise<CatalogProviderResult>;
 }
 
 export type CatalogErrorKind =

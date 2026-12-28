@@ -57,12 +57,12 @@ export const bookAppointmentTool: ToolDefinition = {
 export const searchCatalogTool: ToolDefinition = {
   name: 'search_catalog',
   description:
-    'Look up live product, stock, or pricing information from the connected inventory integration. Use when the user asks about availability, products, or prices.',
+    'Look up live product, stock, or pricing information from the connected inventory integration. Use when the user asks about availability, products, or prices. The result says outcome in_stock, out_of_stock or no_match. no_match means nothing matched the words, not that the item is out of stock: ask the user to check or spell the name.',
   integrationId: 'live-inventory',
   parameters: {
     query: {
       type: 'string',
-      description: 'The search query describing the product or item the client is asking about.',
+      description: 'The product words the client used, brand included, e.g. "Bosch cordless drill".',
     },
   },
 };

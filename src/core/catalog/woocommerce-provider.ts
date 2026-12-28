@@ -3,7 +3,7 @@ import {
   CatalogError,
   type CatalogProduct,
   type CatalogProvider,
-  type CatalogSearchResult,
+  type CatalogProviderResult,
   type CatalogVariant,
   type StockStatus,
 } from './types';
@@ -49,6 +49,8 @@ const WooProductSchema = z
     stock_quantity: z.number().nullable().optional(),
     permalink: z.string().nullable().optional(),
     variations: z.array(z.number()).optional(),
+    // Core since WooCommerce 9.6; absent on older stores.
+    brands: z.array(z.object({ name: z.string() }).passthrough()).optional(),
   })
   .passthrough();
 
@@ -147,6 +149,10 @@ function mapVariation(v: WooVariation): CatalogVariant {
   };
 }
 
+function mapBrands(p: WooProduct): string[] {
+  return (p.brands ?? []).map((b) => decodeHtmlEntities(b.name).trim()).filter((name) => name !== '');
+}
+
 function isListed(p: WooProduct): boolean {
   return (p.status ?? 'publish') === 'publish' && p.catalog_visibility !== 'hidden';
 }
@@ -231,7 +237,7 @@ export function createWooCommerceProvider(
   }
 
   return {
-    async searchProducts(query: string, limit: number): Promise<CatalogSearchResult> {
+    async searchProducts(query: string, limit: number): Promise<CatalogProviderResult> {
       const [body, currency] = await Promise.all([
         get('/products', {
           search: query,
@@ -259,6 +265,7 @@ export function createWooCommerceProvider(
             stockStatus: mapStock(p.stock_status),
             stockQuantity: p.stock_quantity ?? null,
             permalink: emptyToNull(p.permalink),
+            brands: mapBrands(p),
             variants,
           };
         })

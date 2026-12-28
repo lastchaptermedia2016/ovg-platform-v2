@@ -36,6 +36,7 @@ describe('executeIntegrationTool: search_catalog', () => {
                 stockStatus: 'in_stock',
                 stockQuantity: 2,
                 permalink: null,
+                brands: [],
                 variants: [],
               },
             ],
@@ -53,7 +54,27 @@ describe('executeIntegrationTool: search_catalog', () => {
     );
     expect(result.ok).toBe(true);
     expect(result.message).toBe('I found one match: Drill at R1,299.00, in stock, 2 available.');
+    expect(result.detail).toMatchObject({ query: 'drill', outcome: 'in_stock' });
     expect(used.map((c) => c.consumerKey)).toEqual(['ck_a']);
+  });
+
+  it('reports a no-match as its own case, not as out of stock', async () => {
+    const createProvider = (): CatalogProvider => ({
+      async searchProducts() {
+        return { products: [] };
+      },
+    });
+    const result = await executeIntegrationTool(
+      { name: 'search_catalog', arguments: { query: 'posh coatless throw' } },
+      {
+        tenantId: 'tenant-a',
+        integrations: { 'live-inventory': liveInventory('ck_a') },
+        catalogDeps: { createProvider },
+      }
+    );
+    expect(result.ok).toBe(true);
+    expect(result.detail).toEqual({ query: 'posh coatless throw', outcome: 'no_match', products: [] });
+    expect(result.message).not.toMatch(/out of stock/i);
   });
 
   it('says the store is not connected instead of inventing results', async () => {

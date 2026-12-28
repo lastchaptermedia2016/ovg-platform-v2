@@ -77,8 +77,9 @@ function describeProduct(product: CatalogProduct): string {
 
 export function formatCatalogAnswer(query: string, result: CatalogSearchResult): string {
   const products = result.products;
-  if (products.length === 0) {
-    return `I couldn't find anything matching "${query}" in the store.`;
+  if (result.outcome === 'no_match' || products.length === 0) {
+    // Not "out of stock": by voice a no-match is usually a misheard name.
+    return `I couldn't find "${query}" in the store. Could you check the name, or spell the brand for me?`;
   }
   const spoken = products.slice(0, SPOKEN_PRODUCT_LIMIT).map(describeProduct);
   const more = products.length - spoken.length;

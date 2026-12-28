@@ -1,5 +1,6 @@
 import { decryptSecret, isEncryptedSecret } from '@/lib/security/integration-secrets';
 import { hasLiveInventoryCredentials } from './readiness';
+import { lookupOutcome } from './outcome';
 import { CatalogError, type CatalogProvider, type CatalogSearchResult } from './types';
 import {
   createWooCommerceProvider,
@@ -115,7 +116,8 @@ export async function searchTenantCatalog(
 
   const create = deps.createProvider ?? createWooCommerceProvider;
   const provider = create(credentials, deps.providerOptions);
-  const result = await provider.searchProducts(query, limit);
+  const { products } = await provider.searchProducts(query, limit);
+  const result: CatalogSearchResult = { outcome: lookupOutcome(products), products };
   remember(key, result, now);
   return result;
 }

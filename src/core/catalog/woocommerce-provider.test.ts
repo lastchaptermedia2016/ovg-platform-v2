@@ -16,11 +16,13 @@ const PRODUCTS = [
     stock_quantity: 12,
     permalink: 'https://shop.example.co.za/product/bosch-gsb18/',
     variations: [],
+    brands: [{ id: 7, name: 'Bosch', slug: 'bosch' }],
   },
   {
     id: 12,
     name: 'Makita Drill',
     sku: '',
+    brands: [{ id: 8, name: 'Makita &amp; Co', slug: 'makita' }, { id: 9, name: '  ', slug: 'blank' }],
     price: '999.00',
     status: 'publish',
     catalog_visibility: 'visible',
@@ -170,10 +172,14 @@ describe('createWooCommerceProvider.searchProducts', () => {
       currency: 'ZAR',
       stockStatus: 'in_stock',
       stockQuantity: 12,
+      brands: ['Bosch'],
       variants: [],
     });
 
-    expect(products[1]).toMatchObject({ sku: null, stockStatus: 'out_of_stock' });
+    // WooCommerce 9.6+ returns brands; names are decoded and blanks dropped.
+    expect(products[1]).toMatchObject({ sku: null, stockStatus: 'out_of_stock', brands: ['Makita & Co'] });
+    // A store without brands (older WooCommerce) gives an empty list.
+    expect(products[2].brands).toEqual([]);
 
     const bits = products[2];
     expect(bits.price).toBeNull();

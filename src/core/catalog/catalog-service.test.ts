@@ -6,7 +6,7 @@ import {
   resolveCatalogCredentials,
   searchTenantCatalog,
 } from './catalog-service';
-import type { CatalogProvider, CatalogSearchResult } from './types';
+import type { CatalogProvider, CatalogProviderResult } from './types';
 import type { WooCommerceCredentials } from './woocommerce-provider';
 
 function liveInventory(storeUrl: string, key: string, secret: string): Record<string, unknown> {
@@ -19,7 +19,7 @@ function liveInventory(storeUrl: string, key: string, secret: string): Record<st
   };
 }
 
-const RESULT: CatalogSearchResult = {
+const RESULT: CatalogProviderResult = {
   products: [
     {
       id: '1',
@@ -30,12 +30,13 @@ const RESULT: CatalogSearchResult = {
       stockStatus: 'in_stock',
       stockQuantity: 3,
       permalink: null,
+      brands: [],
       variants: [],
     },
   ],
 };
 
-function recordingProvider() {
+function recordingProvider(result: CatalogProviderResult = RESULT) {
   const created: WooCommerceCredentials[] = [];
   const searches: Array<{ query: string; limit: number }> = [];
   const createProvider = (credentials: WooCommerceCredentials): CatalogProvider => {
@@ -43,7 +44,7 @@ function recordingProvider() {
     return {
       async searchProducts(query, limit) {
         searches.push({ query, limit });
-        return RESULT;
+        return result;
       },
     };
   };
@@ -113,6 +114,34 @@ describe('searchTenantCatalog', () => {
     await searchTenantCatalog({ tenantId: 't-a', config, query: 'x'.repeat(500), limit: 99 }, { createProvider });
     expect(searches[0].limit).toBe(10);
     expect(searches[0].query).toHaveLength(120);
+  });
+
+  it('says which case the lookup is: in stock, out of stock or no match', async () => {
+    const config = liveInventory('https://a.example', 'ck', 'cs');
+    const found = await searchTenantCatalog(
+      { tenantId: 't-a', config, query: 'drill' },
+      { createProvider: recordingProvider().createProvider }
+    );
+    expect(found.outcome).toBe('in_stock');
+    expect(found.products).toEqual(RESULT.products);
+
+    clearCatalogCache();
+    const soldOut = await searchTenantCatalog(
+      { tenantId: 't-a', config, query: 'drill' },
+      {
+        createProvider: recordingProvider({
+          products: RESULT.products.map((p) => ({ ...p, stockStatus: 'out_of_stock' as const, stockQuantity: 0 })),
+        }).createProvider,
+      }
+    );
+    expect(soldOut.outcome).toBe('out_of_stock');
+
+    clearCatalogCache();
+    const none = await searchTenantCatalog(
+      { tenantId: 't-a', config, query: 'posh coatless throw' },
+      { createProvider: recordingProvider({ products: [] }).createProvider }
+    );
+    expect(none).toEqual({ outcome: 'no_match', products: [] });
   });
 
   it('refuses to look anything up without a tenant, a query or a connection', async () => {

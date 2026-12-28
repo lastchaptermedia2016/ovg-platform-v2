@@ -1,5 +1,35 @@
 [
-  {"name": "Bosch GSB 18V cordless impact drill", "sku": "BSH-GSB18", "price_zar": 1899.00, "in_stock": 7},
-  {"name": "Stanley 25 piece screwdriver set", "sku": "STN-SD25", "price_zar": 449.00, "in_stock": 0},
-  {"name": "Dulux Weatherguard exterior paint, 20 litre, white", "sku": "DLX-WG20", "price_zar": 2399.00, "in_stock": 3}
+  {
+    "id": "1",
+    "name": "Bosch GSB 18V cordless impact drill",
+    "sku": "BSH-GSB18",
+    "price": "1899.00",
+    "currency": "ZAR",
+    "stockStatus": "in_stock",
+    "stockQuantity": 7,
+    "brands": ["Bosch"],
+    "variants": []
+  },
+  {
+    "id": "2",
+    "name": "Stanley 25 piece screwdriver set",
+    "sku": "STN-SD25",
+    "price": "449.00",
+    "currency": "ZAR",
+    "stockStatus": "out_of_stock",
+    "stockQuantity": 0,
+    "brands": ["Stanley"],
+    "variants": []
+  },
+  {
+    "id": "3",
+    "name": "Dulux Weatherguard exterior paint, 20 litre, white",
+    "sku": "DLX-WG20",
+    "price": "2399.00",
+    "currency": "ZAR",
+    "stockStatus": "in_stock",
+    "stockQuantity": 3,
+    "brands": ["Dulux"],
+    "variants": []
+  }
 ]
