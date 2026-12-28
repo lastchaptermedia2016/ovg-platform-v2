@@ -1897,7 +1897,10 @@ const completion = await groq.chat.completions.create({
     if (functionCall && !publicSurface && INTEGRATION_TOOL_BY_NAME[functionCall.name]) {
       const isAllowed = activeTools.some((t) => t.name === functionCall.name);
       if (isAllowed) {
-        const result = executeIntegrationTool(functionCall);
+        const result = await executeIntegrationTool(functionCall, {
+          tenantId: persistCtx?.tenantId ?? null,
+          integrations,
+        });
         toolResultMessage = result.message;
         responsePayload = {
           ...responsePayload,

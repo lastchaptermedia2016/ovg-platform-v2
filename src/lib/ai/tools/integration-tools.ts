@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { hasLiveInventoryCredentials } from '@/core/catalog/readiness';
 
 // ────────────────────────────────────────────────────────────────────
 // LLM Tool Definitions — Client Integrations
@@ -56,12 +57,12 @@ export const bookAppointmentTool: ToolDefinition = {
 export const searchCatalogTool: ToolDefinition = {
   name: 'search_catalog',
   description:
-    'Look up live product, stock, or pricing information from the connected inventory integration. Use when the user asks about availability, products, or prices.',
+    'Look up live product, stock, or pricing information from the connected inventory integration. Use when the user asks about availability, products, or prices. The result says outcome in_stock, out_of_stock or no_match. no_match means nothing matched the words, not that the item is out of stock: ask the user to check or spell the name.',
   integrationId: 'live-inventory',
   parameters: {
     query: {
       type: 'string',
-      description: 'The search query describing the product or item the client is asking about.',
+      description: 'The product words the client used, brand included, e.g. "Bosch cordless drill".',
     },
   },
 };
@@ -119,9 +120,12 @@ export function resolveActiveTools(
   return INTEGRATION_TOOLS.filter((tool) => {
     const cfg = integrations[tool.integrationId] as Record<string, unknown> | undefined;
     if (!cfg) return false;
+    // A live lookup needs the full store connection. Exposing the tool on a
+    // bare "enabled" flag would let the model promise answers it can't give.
+    if (tool.integrationId === 'live-inventory') return hasLiveInventoryCredentials(cfg);
     const enabled = cfg.enabled === true;
     const hasConfig =
-      Boolean(cfg.calendarLink || cfg.inventoryApi || cfg.crmProvider || cfg.messagingChannel) ||
+      Boolean(cfg.calendarLink || cfg.crmProvider || cfg.messagingChannel) ||
       Boolean(cfg.crmApiKey && (cfg.crmApiKey as { isConfigured?: boolean }).isConfigured) ||
       Boolean(cfg.twilioAuthToken && (cfg.twilioAuthToken as { isConfigured?: boolean }).isConfigured);
     return enabled || hasConfig;

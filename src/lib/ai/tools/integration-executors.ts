@@ -1,13 +1,15 @@
 import { INTEGRATION_TOOL_BY_NAME, type FunctionCall, type ToolDefinition } from './integration-tools';
+import { searchTenantCatalog, type CatalogServiceDeps } from '@/core/catalog/catalog-service';
+import { formatCatalogAnswer, formatCatalogFailure } from '@/core/catalog/format';
+import { CatalogError } from '@/core/catalog/types';
 
 // ────────────────────────────────────────────────────────────────────
-// Integration Tool Execution Handlers (Mock / Scaffold Layer)
+// Integration Tool Execution Handlers
 // ────────────────────────────────────────────────────────────────────
-// Each handler is highly resilient: it validates its arguments, emits a
-// human-readable confirmation reflecting the processed payload, and NEVER
-// throws. This is the scaffold the real booking/CRM/inventory connectors
-// will replace; for now we "log" successful processing so the command
-// pipeline can surface the outcome to the user via TTS / UI.
+// Each handler validates its arguments, returns a human-readable result for
+// TTS / UI, and NEVER throws. search_catalog reads the tenant's real store
+// (read-only). book_appointment and capture_crm_lead are still scaffolds
+// that log the processed payload until their connectors are built.
 
 export interface ToolExecutionResult {
   ok: boolean;
@@ -20,6 +22,45 @@ export interface ToolExecutionResult {
 function str(value: unknown, fallback = ''): string {
   if (value == null) return fallback;
   return String(value);
+}
+
+/** Server-side context the dispatcher hands every tool. */
+export interface IntegrationToolContext {
+  tenantId: string | null;
+  /** The tenant's saved `widget_config.integrations` (secrets still encrypted). */
+  integrations: Record<string, Record<string, unknown>> | null | undefined;
+  /** Test seam for the catalog service. */
+  catalogDeps?: CatalogServiceDeps;
+}
+
+async function searchCatalog(
+  call: FunctionCall,
+  ctx: IntegrationToolContext
+): Promise<ToolExecutionResult> {
+  const query = str(call.arguments?.query).trim();
+  if (query === '') {
+    return { ok: false, message: 'Which product should I look up?' };
+  }
+  try {
+    const result = await searchTenantCatalog(
+      {
+        tenantId: ctx.tenantId ?? '',
+        config: ctx.integrations?.['live-inventory'],
+        query,
+      },
+      ctx.catalogDeps
+    );
+    return {
+      ok: true,
+      message: formatCatalogAnswer(query, result),
+      detail: { query, outcome: result.outcome, products: result.products },
+    };
+  } catch (err) {
+    const kind = err instanceof CatalogError ? err.kind : 'unreachable';
+    // Never log the query text or credentials: only the failure kind.
+    console.warn('[integration-tool:search_catalog] lookup failed:', kind);
+    return { ok: false, message: formatCatalogFailure(err), detail: { query, error: kind } };
+  }
 }
 
 function asTool(def: ToolDefinition, call: FunctionCall): ToolExecutionResult {
@@ -35,12 +76,6 @@ function asTool(def: ToolDefinition, call: FunctionCall): ToolExecutionResult {
       }.`;
       // Mock execution log — replace with real calendar connector later.
       console.info('[integration-tool:book_appointment]', message);
-      return { ok: true, message, detail: { ...args } };
-    }
-    case 'search_catalog': {
-      const query = str(args.query, 'the catalog');
-      const message = `Found live results for "${query}" in your inventory.`;
-      console.info('[integration-tool:search_catalog]', message);
       return { ok: true, message, detail: { ...args } };
     }
     case 'capture_crm_lead': {
@@ -59,15 +94,19 @@ function asTool(def: ToolDefinition, call: FunctionCall): ToolExecutionResult {
 }
 
 /**
- * Execute a single LLM-emitted function call against its mock handler.
+ * Execute a single LLM-emitted function call for one tenant.
  * Returns a safe result whether or not the tool is known or the args valid.
  */
-export function executeIntegrationTool(call: FunctionCall): ToolExecutionResult {
+export async function executeIntegrationTool(
+  call: FunctionCall,
+  ctx: IntegrationToolContext
+): Promise<ToolExecutionResult> {
   const def: ToolDefinition | undefined = INTEGRATION_TOOL_BY_NAME[call.name];
   if (!def) {
     return { ok: false, message: `No handler registered for tool "${call.name}".` };
   }
   try {
+    if (def.name === 'search_catalog') return await searchCatalog(call, ctx);
     return asTool(def, call);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Tool execution failed';
