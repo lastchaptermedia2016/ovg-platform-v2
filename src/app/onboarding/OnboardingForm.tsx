@@ -2,9 +2,11 @@
 
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
+import TermsAgreementField, { termsNotAgreedMessage } from '@/components/selfserve/TermsAgreementField';
 import { countryHint, type CountryOption } from '@/lib/selfserve/countries';
 import { onboardingErrorMessage } from '@/lib/selfserve/onboarding-errors';
 import { SELF_SERVE_ROUTES } from '@/lib/selfserve/routes';
+import { termsAgreementData } from '@/lib/selfserve/terms-agreement';
 import { createClient } from '@/lib/supabase/client';
 
 const inputClass =
@@ -14,16 +16,26 @@ export default function OnboardingForm({
   countries,
   defaultCountry,
   checkoutCountryNames,
+  needsAgreement,
+  brandName,
+  termsHref,
+  privacyHref,
 }: {
   countries: CountryOption[];
   defaultCountry: string;
   /** Where card payments are open now, by name, to explain why the country matters. */
   checkoutCountryNames: string[];
+  /** True when this account has no recorded agreement to the terms yet. */
+  needsAgreement: boolean;
+  brandName: string;
+  termsHref: string | null;
+  privacyHref: string | null;
 }) {
   const router = useRouter();
   const [businessName, setBusinessName] = useState('');
   const [website, setWebsite] = useState('');
   const [country, setCountry] = useState(defaultCountry);
+  const [agreed, setAgreed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -34,9 +46,22 @@ export default function OnboardingForm({
       setError('Choose your country');
       return;
     }
+    if (needsAgreement && !agreed) {
+      setError(termsNotAgreedMessage(brandName));
+      return;
+    }
 
     setSubmitting(true);
     const supabase = createClient();
+    // Saved before the account exists, so no account is created without it.
+    if (needsAgreement) {
+      const { error: termsError } = await supabase.auth.updateUser({ data: termsAgreementData() });
+      if (termsError) {
+        setError('We could not save your agreement to the terms. Please try again.');
+        setSubmitting(false);
+        return;
+      }
+    }
     // The database checks every field, creates the account, membership and
     // widget in one step, and returns the existing ones on a repeat call.
     const { error: rpcError } = await supabase.rpc('create_account_with_widget', {
@@ -113,6 +138,17 @@ export default function OnboardingForm({
           {countryHint(checkoutCountryNames)}
         </p>
       </div>
+
+      {needsAgreement && (
+        <TermsAgreementField
+          id="onboarding-terms"
+          checked={agreed}
+          onChange={setAgreed}
+          brandName={brandName}
+          termsHref={termsHref}
+          privacyHref={privacyHref}
+        />
+      )}
 
       {error && (
         <p role="alert" className="rounded-lg border border-red-400/30 bg-red-500/15 px-3 py-2 text-sm text-red-200">

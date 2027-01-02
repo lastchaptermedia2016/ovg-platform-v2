@@ -279,7 +279,7 @@ function Services() {
 }
 
 function HomeFooter() {
-  const { routes } = PLATFORM_BRAND;
+  const { routes, legal } = PLATFORM_BRAND;
 
   return (
     <footer className="relative z-10 border-t border-white/10 bg-black/70 px-4 py-8 backdrop-blur-md sm:px-8">
@@ -290,9 +290,11 @@ function HomeFooter() {
             © {new Date().getFullYear()} {brandName()}
           </span>
         </span>
-        <nav className="flex gap-5">
+        <nav className="flex flex-wrap justify-center gap-5">
           <Link href={routes.clientLogin} className="hover:text-white">Client login</Link>
           <Link href={routes.resellerLogin} className="hover:text-white">Reseller login</Link>
+          {legal.terms && <Link href={legal.terms} className="hover:text-white">Terms</Link>}
+          {legal.privacy && <Link href={legal.privacy} className="hover:text-white">Privacy</Link>}
         </nav>
       </div>
     </footer>

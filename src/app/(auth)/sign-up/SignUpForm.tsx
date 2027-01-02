@@ -5,9 +5,12 @@ import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import CaptchaField from '@/components/auth/CaptchaField';
 import { useCaptcha } from '@/components/auth/useCaptcha';
+import TermsAgreementField, { termsNotAgreedMessage } from '@/components/selfserve/TermsAgreementField';
+import { LEGAL_VERSION } from '@/config/legal/owner';
 import type { WidgetPlanId } from '@/config/widget-plans';
 import { authErrorMessage } from '@/lib/selfserve/signup-errors';
 import { authCallbackUrl, onboardingPath } from '@/lib/selfserve/routes';
+import { termsAgreementData } from '@/lib/selfserve/terms-agreement';
 import { createClient } from '@/lib/supabase/client';
 
 const MIN_PASSWORD_LENGTH = 8;
@@ -41,7 +44,7 @@ export default function SignUpForm({ plan, initialError, brandName, termsHref, p
     setError(null);
 
     if (!agreed) {
-      setError(`Tick the box to agree to the ${brandName} terms before you continue.`);
+      setError(termsNotAgreedMessage(brandName));
       return;
     }
     if (password.length < MIN_PASSWORD_LENGTH) {
@@ -63,7 +66,7 @@ export default function SignUpForm({ plan, initialError, brandName, termsHref, p
         emailRedirectTo: authCallbackUrl(window.location.origin, plan),
         data: {
           full_name: name.trim(),
-          terms_accepted_at: new Date().toISOString(),
+          ...termsAgreementData(),
           signup_plan: plan,
         },
       },
@@ -92,14 +95,16 @@ export default function SignUpForm({ plan, initialError, brandName, termsHref, p
   const handleGoogle = async () => {
     setError(null);
     if (!agreed) {
-      setError(`Tick the box to agree to the ${brandName} terms before you continue.`);
+      setError(termsNotAgreedMessage(brandName));
       return;
     }
     setSubmitting(true);
     const supabase = createClient();
     const { error: oauthError } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: authCallbackUrl(window.location.origin, plan) },
+      // The box was ticked here; the callback saves that once Google signs
+      // the visitor in, because Google sign-up takes no metadata of ours.
+      options: { redirectTo: authCallbackUrl(window.location.origin, plan, { termsVersion: LEGAL_VERSION }) },
     });
     if (oauthError) {
       setError(authErrorMessage(oauthError));
@@ -184,18 +189,14 @@ export default function SignUpForm({ plan, initialError, brandName, termsHref, p
           <p className="mt-1 text-xs text-lc-muted">At least {MIN_PASSWORD_LENGTH} characters.</p>
         </div>
 
-        <label className="flex items-start gap-2 text-sm text-lc-text">
-          <input
-            type="checkbox"
-            checked={agreed}
-            onChange={(e) => setAgreed(e.target.checked)}
-            className="mt-0.5 h-4 w-4 rounded border-lc-line accent-lc-accent"
-          />
-          <span>
-            I agree to the {brandName} <LegalLink href={termsHref}>terms of service</LegalLink> and{' '}
-            <LegalLink href={privacyHref}>privacy policy</LegalLink>.
-          </span>
-        </label>
+        <TermsAgreementField
+          id="sign-up-terms"
+          checked={agreed}
+          onChange={setAgreed}
+          brandName={brandName}
+          termsHref={termsHref}
+          privacyHref={privacyHref}
+        />
 
         <CaptchaField captcha={captcha} action="sign-up" theme="dark" />
 
@@ -221,14 +222,5 @@ export default function SignUpForm({ plan, initialError, brandName, termsHref, p
         </Link>
       </p>
     </div>
-  );
-}
-
-function LegalLink({ href, children }: { href: string | null; children: string }) {
-  if (!href) return <>{children}</>;
-  return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="font-medium text-lc-accent-text underline">
-      {children}
-    </a>
   );
 }

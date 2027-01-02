@@ -69,8 +69,8 @@ export interface PlatformBrand {
   };
   /**
    * Where the terms of service and privacy policy live (a route or an https
-   * URL). Null until they are published; the sign-up page then shows the
-   * agreement without links.
+   * URL). The documents themselves are in src/config/legal. Null hides the
+   * link; the sign-up page then shows the agreement without links.
    */
   legal: {
     terms: string | null;
@@ -134,8 +134,8 @@ export const PLATFORM_BRAND: PlatformBrand = {
     resellerLogin: '/auth',
   },
   legal: {
-    terms: null,
-    privacy: null,
+    terms: '/terms',
+    privacy: '/privacy',
   },
   contact: {
     email: 'lastchaptermedia2016@gmail.com',

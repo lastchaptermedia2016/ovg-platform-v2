@@ -84,12 +84,12 @@ describe('assistantsAndWebsitesLine', () => {
       starter: '1 assistant on 1 website',
       growth: '1 assistant on up to 2 websites',
       pro: '1 assistant on up to 5 websites',
-      agency: '10 assistants, each on up to 2 websites',
+      agency: '10 assistants (one per client), each on up to 2 websites',
     });
   });
 
   it('covers several assistants on one website each', () => {
-    expect(assistantsAndWebsitesLine({ widgets: 3, websitesPerWidget: 1 })).toBe('3 assistants, each on 1 website');
+    expect(assistantsAndWebsitesLine({ widgets: 3, websitesPerWidget: 1 })).toBe('3 assistants (one per client), each on 1 website');
   });
 
   it('rejects counts below one or not whole', () => {

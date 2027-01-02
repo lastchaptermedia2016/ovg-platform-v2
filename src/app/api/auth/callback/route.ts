@@ -3,6 +3,12 @@ import { createClient } from '@/lib/supabase';
 import { safeNextPath } from '@/lib/auth/safe-next-path';
 import { PLATFORM_BRAND } from '@/config/platform-brand';
 import { SELF_SERVE_ROUTES } from '@/lib/selfserve/routes';
+import {
+  isCurrentTermsParam,
+  needsTermsAgreement,
+  TERMS_PARAM,
+  termsAgreementData,
+} from '@/lib/selfserve/terms-agreement';
 
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
@@ -29,9 +35,18 @@ export async function GET(request: Request) {
 
   if (code) {
     const supabase = await createClient();
-    const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+    const { data, error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
 
     if (!exchangeError) {
+      // A Google sign-up ticked the terms box before leaving for Google; save
+      // that now, once. If it fails, onboarding asks for the box again.
+      const user = data.user;
+      if (user && isCurrentTermsParam(requestUrl.searchParams.get(TERMS_PARAM)) && needsTermsAgreement(user.user_metadata)) {
+        const { error: termsError } = await supabase.auth.updateUser({ data: termsAgreementData() });
+        if (termsError) {
+          console.error('[auth/callback] terms agreement not saved', termsError.message);
+        }
+      }
       return NextResponse.redirect(new URL(next, request.url));
     }
   }

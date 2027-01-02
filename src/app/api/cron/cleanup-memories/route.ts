@@ -1,34 +1,29 @@
+import { NextResponse, type NextRequest } from 'next/server';
+import { VISITOR_NOTE_RETENTION_DAYS } from '@/config/legal/owner';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { NextRequest, NextResponse } from 'next/server';
 
+/**
+ * Daily: deletes the notes the assistant keeps about visitors who have not
+ * been back within the window the privacy policy promises
+ * (VISITOR_NOTE_RETENTION_DAYS). Scheduled in vercel.json; Vercel sends
+ * CRON_SECRET as a bearer token.
+ */
 export async function GET(request: NextRequest) {
-  const authHeader = request.headers.get('authorization');
-  const expected = `Bearer ${process.env.CRON_SECRET}`;
-
-  if (!process.env.CRON_SECRET || authHeader !== expected) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  try {
-    const { data, error } = await supabaseAdmin.rpc('cleanup_expired_visitor_memories', {
-      p_retention_days: 365,
-    });
+  const { data, error } = await supabaseAdmin.rpc('cleanup_expired_visitor_memories', {
+    p_retention_days: VISITOR_NOTE_RETENTION_DAYS,
+  });
 
-    if (error) {
-      console.error('[cron/cleanup-memories] RPC error:', error);
-      return NextResponse.json(
-        { error: 'Cleanup failed', details: error },
-        { status: 500 },
-      );
-    }
-
-    const deleted = (data as number[] | null)?.[0] ?? 0;
-    return NextResponse.json({ deleted });
-  } catch (err) {
-    console.error('[cron/cleanup-memories] Unexpected error:', err);
-    return NextResponse.json(
-      { error: 'Internal server error' },
-      { status: 500 },
-    );
+  if (error) {
+    console.error('[cron/cleanup-memories] cleanup failed:', error.message);
+    return NextResponse.json({ error: 'Cleanup failed' }, { status: 500 });
   }
+
+  // The function returns the number of rows it deleted.
+  const deleted = typeof data === 'number' ? data : 0;
+  return NextResponse.json({ deleted, retentionDays: VISITOR_NOTE_RETENTION_DAYS });
 }

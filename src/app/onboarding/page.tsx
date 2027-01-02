@@ -10,6 +10,7 @@ import { loadSelfServeBrand } from '@/lib/selfserve/direct-brand';
 import { getOnboardingState } from '@/lib/selfserve/onboarding-state';
 import { parsePlanParam, withPlan } from '@/lib/selfserve/plan-param';
 import { SELF_SERVE_ROUTES } from '@/lib/selfserve/routes';
+import { needsTermsAgreement } from '@/lib/selfserve/terms-agreement';
 import { createClient } from '@/lib/supabase/server';
 import OnboardingForm from './OnboardingForm';
 
@@ -74,6 +75,12 @@ export default async function OnboardingPage({
           checkoutCountries,
         })}
         checkoutCountryNames={checkoutCountries.map(countryName)}
+        // Signed up without the box being recorded (e.g. Google from the
+        // sign-in page): ask for it here, before the account is created.
+        needsAgreement={needsTermsAgreement(user.user_metadata)}
+        brandName={brand.name}
+        termsHref={PLATFORM_BRAND.legal.terms}
+        privacyHref={PLATFORM_BRAND.legal.privacy}
       />
     </SelfServeShell>
   );

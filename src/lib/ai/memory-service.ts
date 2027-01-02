@@ -21,6 +21,7 @@
  * to avoid RLS round-trips on the hot path.
  */
 
+import { VISITOR_NOTE_RETENTION_DAYS } from '@/config/legal/owner';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
 // ──────────────────────────── Known memory keys ────────────────────────────
@@ -384,10 +385,12 @@ export async function extractAndStoreVisitorMemories(
  * Intended to be called periodically (daily via scheduled job, or
  * opportunistically from the process-command route).
  *
- * @param retentionDays - Inactivity threshold in days (default: 365).
+ * @param retentionDays - Inactivity threshold in days (default: the privacy policy's window).
  * @returns Number of rows deleted.
  */
-export async function cleanupExpiredVisitorMemories(retentionDays: number = 365): Promise<number> {
+export async function cleanupExpiredVisitorMemories(
+  retentionDays: number = VISITOR_NOTE_RETENTION_DAYS,
+): Promise<number> {
   try {
     const { data, error } = await supabaseAdmin.rpc('cleanup_expired_visitor_memories', {
       p_retention_days: retentionDays,
@@ -396,7 +399,7 @@ export async function cleanupExpiredVisitorMemories(retentionDays: number = 365)
       console.error('[memory-service] cleanupExpiredVisitorMemories failed:', error);
       return 0;
     }
-    return (data as number[] | null)?.[0] ?? 0;
+    return typeof data === 'number' ? data : 0;
   } catch (err) {
     console.error('[memory-service] cleanupExpiredVisitorMemories failed:', err);
     return 0;

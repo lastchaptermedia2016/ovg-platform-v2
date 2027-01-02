@@ -384,7 +384,7 @@ row; *who she is talking to* comes from here.
 | `check_rate_limit(p_key, p_max, …)` | `SECURITY DEFINER` | Fixed-window atomic upsert counter (per-IP and per-tenant keys). |
 | `update_tenant_config_with_greeting(p_tenant_id, p_config_patch, …)` | `SECURITY DEFINER` | Atomically updates `widget_config` **and** generates the AI greeting. |
 | `reserve_booking_slot(p_tenant_id, p_slot_id, …)` | `SECURITY DEFINER` | Booking-bridge slot reservation (migration `012`). |
-| `cleanup_expired_visitor_memories(p_retention_days = 365)` | `SECURITY DEFINER` | Retention sweep deleting `visitor_memories` rows whose `last_seen_at` is older than the window; returns deleted count. Invoked periodically or opportunistically. |
+| `cleanup_expired_visitor_memories(p_retention_days = 365)` | `SECURITY DEFINER` | Retention sweep deleting `visitor_memories` rows whose `last_seen_at` is older than the window; returns deleted count. Server-only (migration `20261228120000`), run daily by `/api/cron/cleanup-memories`. |
 | `set_*_updated_at()` + `trg_*` triggers | Trigger | Maintain `updated_at` on every mutable table (see §4.7). |
 
 
@@ -666,8 +666,10 @@ Putting §4.2 and §5.2 together, the concierge's memory behaviour is:
    `touchVisitorMemory` refreshes `last_seen_at` on a returning visitor.
 3. `normalizeVisitorPhone` canonicalizes the identity so differently-formatted numbers
    resolve to the same memory row.
-4. Retention is enforced by `cleanup_expired_visitor_memories` (12-month default) and
-   exposed via the `/api/cron/cleanup-memories` route.
+4. Retention is enforced by `cleanup_expired_visitor_memories` (migration
+   `20261228120000`, server-only) through the `/api/cron/cleanup-memories` route,
+   which Vercel runs daily (`vercel.json`) with `VISITOR_NOTE_RETENTION_DAYS`
+   (365, the period the privacy policy states).
 
 ---
 
